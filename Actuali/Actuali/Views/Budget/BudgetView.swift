@@ -1681,41 +1681,14 @@ struct BudgetLiquidGlassSurface: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
-                content.glassEffect(
-                    .regular
-                        .tint(Color.accentColor.opacity(colorScheme == .dark ? 0.20 : 0.13))
-                        .interactive(),
-                    in: shape
-                )
+                content.glassEffect(.regular, in: shape)
             } else {
                 content.background(.ultraThinMaterial, in: shape)
             }
         }
         .overlay {
-            shape.fill(
-                LinearGradient(
-                    colors: [
-                        .white.opacity(colorScheme == .dark ? 0.26 : 0.62),
-                        .white.opacity(colorScheme == .dark ? 0.10 : 0.22),
-                        .clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .allowsHitTesting(false)
-        }
-        .overlay {
             shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        .white.opacity(colorScheme == .dark ? 0.48 : 0.92),
-                        .white.opacity(colorScheme == .dark ? 0.12 : 0.28),
-                        .white.opacity(colorScheme == .dark ? 0.22 : 0.62)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
+                .white.opacity(colorScheme == .dark ? 0.18 : 0.38),
                 lineWidth: 1
             )
             .allowsHitTesting(false)
