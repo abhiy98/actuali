@@ -164,10 +164,9 @@ struct CompactBudgetSummary: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(
-            Color(CompactBudgetCard.fill),
-            in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked)
-        )
+        .modifier(BudgetLiquidGlassSurface(
+            shape: CompactBudgetCard.shape(bottomSquare: isHeaderDocked)
+        ))
         .overlay(alignment: .bottom) {
             if isHeaderDocked {
                 Divider()
@@ -326,10 +325,9 @@ struct CompactBudgetGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
-            )
+            .modifier(BudgetLiquidGlassSurface(
+                shape: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
+            ))
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 dockTracker?.setHeaderTop($0, for: dockID)
@@ -729,10 +727,9 @@ struct CompactIncomeGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
-            )
+            .modifier(BudgetLiquidGlassSurface(
+                shape: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
+            ))
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 dockTracker?.setHeaderTop($0, for: dockID)
