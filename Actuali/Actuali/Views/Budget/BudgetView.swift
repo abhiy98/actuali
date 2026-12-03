@@ -751,10 +751,7 @@ struct BudgetView: View {
                         )
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 24)
-                                .fill(Color(.secondarySystemGroupedBackground))
-                        )
+                        .modifier(BudgetLiquidGlassSurface(cornerRadius: 24))
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("budget.topBox")
                     case .compact:
@@ -1655,6 +1652,25 @@ extension View {
     isPastMonth(budget.month) ? "Saved" : "Projected"
 }
 
+/**
+ * Keeps budget headers translucent on older systems and uses the native
+ * Liquid Glass treatment where it is available.
+ */
+private struct BudgetLiquidGlassSurface: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        } else {
+            content.background(
+                .ultraThinMaterial,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+        }
+    }
+}
+
 /// Clean-style summary card: a 2x2 grid whose reading order follows the
 /// money — came in, allocated, went out, left over. Two rows because four
 /// currency amounts don't fit across narrow devices.
@@ -1859,7 +1875,7 @@ struct BudgetGroupHeader: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .modifier(BudgetLiquidGlassSurface(cornerRadius: 14))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
         .contextMenu {
