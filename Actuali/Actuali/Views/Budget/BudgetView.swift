@@ -1653,21 +1653,76 @@ extension View {
 }
 
 /**
- * Keeps budget headers translucent on older systems and uses the native
- * Liquid Glass treatment where it is available.
+ * A visibly layered glass surface: native Liquid Glass on iOS 26+, with
+ * material, specular highlights and a fine edge on older systems.
  */
-private struct BudgetLiquidGlassSurface: ViewModifier {
-    let cornerRadius: CGFloat
+struct BudgetLiquidGlassSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let shape: UnevenRoundedRectangle
+
+    init(cornerRadius: CGFloat) {
+        shape = UnevenRoundedRectangle(
+            topLeadingRadius: cornerRadius,
+            bottomLeadingRadius: cornerRadius,
+            bottomTrailingRadius: cornerRadius,
+            topTrailingRadius: cornerRadius,
+            style: .continuous
+        )
+    }
+
+    init(shape: UnevenRoundedRectangle) {
+        self.shape = shape
+    }
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
-        } else {
-            content.background(
-                .ultraThinMaterial,
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
+        Group {
+            if #available(iOS 26.0, *) {
+                content.glassEffect(
+                    .regular
+                        .tint(Color.accentColor.opacity(colorScheme == .dark ? 0.20 : 0.13))
+                        .interactive(),
+                    in: shape
+                )
+            } else {
+                content.background(.ultraThinMaterial, in: shape)
+            }
         }
+        .overlay {
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        .white.opacity(colorScheme == .dark ? 0.26 : 0.62),
+                        .white.opacity(colorScheme == .dark ? 0.10 : 0.22),
+                        .clear
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .allowsHitTesting(false)
+        }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        .white.opacity(colorScheme == .dark ? 0.48 : 0.92),
+                        .white.opacity(colorScheme == .dark ? 0.12 : 0.28),
+                        .white.opacity(colorScheme == .dark ? 0.22 : 0.62)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+        }
+        .shadow(
+            color: .black.opacity(colorScheme == .dark ? 0.22 : 0.08),
+            radius: 14,
+            x: 0,
+            y: 6
+        )
     }
 }
 
