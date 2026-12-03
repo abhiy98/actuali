@@ -751,7 +751,10 @@ struct BudgetView: View {
                         )
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        .modifier(BudgetLiquidGlassSurface(cornerRadius: 24))
+                        .background(
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(Color(.secondarySystemGroupedBackground))
+                        )
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("budget.topBox")
                     case .compact:
@@ -1930,7 +1933,7 @@ struct BudgetGroupHeader: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
-        .modifier(BudgetLiquidGlassSurface(cornerRadius: 14))
+        .background(Color(.systemGroupedBackground))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
         .contextMenu {
