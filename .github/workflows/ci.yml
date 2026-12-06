@@ -20,6 +20,14 @@ on:
     paths:
       - "Actuali/**"
       - ".github/workflows/**"
+  # Run this experimental CI branch on push so the new iOS 26 leg can be
+  # checked without first opening a pull request. The branch filter keeps
+  # normal fork and upstream workflows unchanged.
+  push:
+    branches: [ci/ios-26-unit-tests]
+    paths:
+      - "Actuali/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -68,6 +76,74 @@ jobs:
           curl -sL -o swiftformat.zip "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip"
           unzip -o swiftformat.zip
       - run: ./swiftformat --lint --strict Actuali
+
+  # macos-26 ships with Xcode 26.6 and the iOS 26.5 runtime installed.
+  # The unit-test build is Debug, where the WidgetKit SDK gate excludes only
+  # the iOS 27-only Overview / Extra Large Portrait widget code.
+  test-ios26:
+    name: Unit Tests (iOS 26)
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select iOS 26.5 simulator
+        id: sim
+        run: |
+          RT="com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+          if ! xcrun simctl list runtimes --json | jq -e --arg rt "$RT" '.runtimes[] | select(.identifier == $rt and .isAvailable)' > /dev/null; then
+            echo "::error::Runtime $RT is not installed on this image"
+            xcrun simctl list runtimes >&2
+            exit 1
+          fi
+          SIM_ID=$(xcrun simctl list devices available --json \
+            | jq -r --arg rt "$RT" '[.devices[$rt][]? | select(.name == "iPhone 17 Pro")][0].udid // empty')
+          if [ -z "$SIM_ID" ]; then
+            echo "::error::No available iPhone 17 Pro on iOS 26.5"
+            xcrun simctl list devices >&2
+            exit 1
+          fi
+          echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/SourcePackages/repositories
+          key: spm-${{ runner.os }}-${{ hashFiles('Actuali/Actuali.xcodeproj/project.pbxproj') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Boot iOS 26.5 simulator
+        env:
+          SIM_ID: ${{ steps.sim.outputs.id }}
+        run: |
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+
+      - name: Run unit tests on iOS 26.5
+        env:
+          SIM_ID: ${{ steps.sim.outputs.id }}
+          RUNTIME: "26.5"
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Actuali/Actuali.xcodeproj \
+            -scheme Actuali \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -testLanguage en \
+            -testRegion US \
+            -skip-testing:ActualiUITests \
+            -resultBundlePath "$RUNNER_TEMP/unit-ios26.xcresult" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            | xcbeautify --quiet
+          SUMMARY=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/unit-ios26.xcresult")
+          OS=$(jq -r '.devicesAndConfigurations[0].device.osVersion' <<< "$SUMMARY")
+          TOTAL=$(jq -r '.totalTestCount' <<< "$SUMMARY")
+          echo "::notice::$(jq -r '"\(.passedTests) of \(.totalTestCount) tests passed (\(.failedTests) failed, \(.skippedTests) skipped) on \(.devicesAndConfigurations[0].device | "\(.modelName), iOS \(.osVersion) (\(.osBuildNumber))")"' <<< "$SUMMARY")"
+          if [[ "$OS" != "$RUNTIME" && "$OS" != "$RUNTIME".* ]] || [ "$TOTAL" -eq 0 ]; then
+            echo "::error::Expected unit tests on iOS $RUNTIME, got $TOTAL tests on iOS $OS"
+            exit 1
+          fi
 
   # Skipped on draft PRs: a draft can't merge, and each push to one would
   # otherwise spend a macOS test run on work in progress. SwiftFormat still
