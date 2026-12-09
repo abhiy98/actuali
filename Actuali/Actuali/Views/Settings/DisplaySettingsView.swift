@@ -158,6 +158,9 @@ struct DisplaySettingsView: View {
 
                 Toggle("Show Account Icons", isOn: showAccountTypeIcons)
 
+                Toggle("Hide icon name", isOn: $budgetStore.hidesTabBarLabels)
+                    .accessibilityIdentifier("displaySettings.hideIconName")
+
                 // This list moves as the slider does, which is the preview.
                 VStack(alignment: .leading) {
                     Text("Side Margins")

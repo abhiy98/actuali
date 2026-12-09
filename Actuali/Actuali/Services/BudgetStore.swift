@@ -745,6 +745,14 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether the compact native tab bar hides its item names. Device-local,
+    /// presentation-only, and off by default.
+    @Published var hidesTabBarLabels = false {
+        didSet {
+            UserDefaults.standard.set(hidesTabBarLabels, forKey: "hidesTabBarLabels")
+        }
+    }
+
     /// How the Budget tab lays out its summary and category rows
     /// (actios-96wa). Persisted to UserDefaults; defaults to the clean
     /// card look from the App Store screenshots.
@@ -2850,6 +2858,7 @@ final class BudgetStore: ObservableObject {
         }
         _startTab = Published(initialValue: StartTab.persisted)
         _showsQuickAddButton = Published(initialValue: persistedBool("showsQuickAddButton", default: true))
+        _hidesTabBarLabels = Published(initialValue: persistedBool("hidesTabBarLabels", default: false))
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
         ))
@@ -3007,6 +3016,9 @@ final class BudgetStore: ObservableObject {
         case .loadPersistedPreferences:
             _showsQuickAddButton = Published(
                 initialValue: Self.loadPersistedBool("showsQuickAddButton", default: true, from: UserDefaults.standard)
+            )
+            _hidesTabBarLabels = Published(
+                initialValue: Self.loadPersistedBool("hidesTabBarLabels", default: false, from: UserDefaults.standard)
             )
             _categoryStatusDotColors = Published(
                 initialValue: Self.loadCategoryStatusDotColors(from: UserDefaults.standard)

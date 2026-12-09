@@ -100,6 +100,17 @@ struct MainTabView: View {
             .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
     }
 
+    /// Keep the full names in the wide-layout sidebar; only the compact
+    /// native tab bar gets the optional icon-only presentation.
+    @ViewBuilder
+    private func tabLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        if budgetStore.hidesTabBarLabels && !isWideLayout {
+            Image(systemName: systemImage)
+        } else {
+            Label(title, systemImage: systemImage)
+        }
+    }
+
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only
     /// takes effect for tabs declared this way. Renders identically to the
     /// `tabItem` form in compact width.
@@ -108,8 +119,12 @@ struct MainTabView: View {
             Tab(value: 1) {
                 BudgetView()
             } label: {
-                Label("Budget", systemImage: "wallet.bifold")
+                tabLabel("Budget", systemImage: "wallet.bifold")
             }
+            .accessibilityLabel(
+                Text("Budget"),
+                isEnabled: budgetStore.hidesTabBarLabels && !isWideLayout
+            )
             .badge(overspentCount)
             // On the tab, not its label: under the Tab API the tab's own
             // modifiers are what reach the tab bar item. XCUITest cannot read
@@ -119,26 +134,37 @@ struct MainTabView: View {
             Tab(value: 0) {
                 AccountsListView()
             } label: {
-                Label("Accounts", systemImage: "building.columns")
+                tabLabel("Accounts", systemImage: "building.columns")
             }
+            .accessibilityLabel(
+                Text("Accounts"),
+                isEnabled: budgetStore.hidesTabBarLabels && !isWideLayout
+            )
 
             // Tag 2 was the Add tab. The others keep their numbers, which the
             // `-initialTab` launch argument and StartTab.tabTag rely on.
             Tab(value: 3) {
                 ReportsTabView()
             } label: {
-                Label("Reports", systemImage: "chart.bar.xaxis")
+                tabLabel("Reports", systemImage: "chart.bar.xaxis")
             }
+            .accessibilityLabel(
+                Text("Reports"),
+                isEnabled: budgetStore.hidesTabBarLabels && !isWideLayout
+            )
 
             Tab(value: 4) {
                 SettingsView()
             } label: {
-                Label("More", systemImage: "ellipsis")
+                tabLabel("More", systemImage: "ellipsis")
             }
+            .accessibilityLabel(
+                Text("More"),
+                isEnabled: budgetStore.hidesTabBarLabels && !isWideLayout
+            )
         }
     }
 }
-
 /// The add-transaction form for the default account, else the first open one.
 struct AddTransactionSheet: View {
     @Environment(\.dismiss) private var dismiss

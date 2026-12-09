@@ -116,6 +116,55 @@ final class SettingsNavigationUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testHideIconNamePreferencePersistsAndKeepsAccessibleTabNames() {
+        let app = XCUIApplication()
+        let launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launchArguments = launchArguments
+        app.launch()
+
+        let display = rowOnHub("Display", in: app)
+        XCTAssertTrue(display.waitForExistence(timeout: 5))
+        display.tap()
+
+        XCTAssertTrue(app.navigationBars["Display"].waitForExistence(timeout: 5))
+        let toggle = app.switches["displaySettings.hideIconName"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+
+        let wasEnabled = toggle.value as? String == "1"
+        if wasEnabled {
+            tapControl(toggle) { toggle.value as? String == "0" }
+        }
+        tapControl(toggle) { toggle.value as? String == "1" }
+        XCTAssertEqual(toggle.value as? String, "1")
+
+        // The title is hidden visually, but remains available to VoiceOver.
+        for title in ["Budget", "Accounts", "Reports", "More"] {
+            XCTAssertTrue(
+                app.tabBars.buttons[title].waitForExistence(timeout: 5),
+                title + " should remain accessible when its visible title is hidden"
+            )
+        }
+
+        app.terminate()
+        app.launchArguments = launchArguments
+        app.launch()
+
+        let reopenedDisplay = rowOnHub("Display", in: app)
+        XCTAssertTrue(reopenedDisplay.waitForExistence(timeout: 5))
+        reopenedDisplay.tap()
+
+        XCTAssertTrue(app.navigationBars["Display"].waitForExistence(timeout: 5))
+        let reopenedToggle = app.switches["displaySettings.hideIconName"]
+        XCTAssertTrue(reopenedToggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(reopenedToggle.value as? String, "1")
+
+        if !wasEnabled {
+            tapControl(reopenedToggle) { reopenedToggle.value as? String == "0" }
+            XCTAssertEqual(reopenedToggle.value as? String, "0")
+        }
+    }
+
     /// The Shortcuts section (GH #528) pushes the bottom rows below the
     /// fold, and a SwiftUI Form doesn't materialize off-screen rows — swipe
     /// until the row exists before asserting on it.
