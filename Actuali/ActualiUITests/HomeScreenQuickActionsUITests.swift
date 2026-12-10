@@ -97,10 +97,10 @@ final class HomeScreenQuickActionsUITests: XCTestCase {
     @MainActor
     private func setStartPage(_ page: String, in app: XCUIApplication) throws -> String {
         // The quick action leaves its sheet open, and the sheet blocks the tab bar.
-        let close = app.buttons["addTransaction.close"]
-        if close.exists {
-            close.tap()
-            XCTAssertTrue(close.waitForNonExistence(timeout: 10), "add sheet did not close")
+        if app.buttons["addTransaction.sign"].exists {
+            dismissAddTransactionSheet(in: app)
+            XCTAssertTrue(app.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
+                          "add sheet did not close")
         }
         if app.amountKeypad.exists {
             app.buttons["Done"].firstMatch.tap()

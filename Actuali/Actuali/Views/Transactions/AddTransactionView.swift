@@ -22,7 +22,7 @@ struct AddTransactionView: View {
     /// text style so it never clips at accessibility sizes. The same width is
     /// reserved on the opposite side so the amount itself stays centered.
     @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 40
-    @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .footnote) private var amountAccessorySize: CGFloat = 30
     /// Floor for the content-sized amount field: keeps an empty field wide
     /// enough to stay tappable and keep its placeholder visible at every
     /// text size.
@@ -582,31 +582,7 @@ struct AddTransactionView: View {
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
-                    // The add flow opens with the keypad up and has no Cancel
-                    // row, so this is the one-tap way out of an accidental
-                    // open. It discards straight away, as the Cancel row it
-                    // replaced did: a confirmation popover beside the amount
-                    // read as clutter.
-                    .overlay(alignment: .topTrailing) {
-                        if !isEditing {
-                            Button(action: cancelEntry) {
-                                Image(systemName: "xmark")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.red)
-                                    .frame(width: closeSize, height: closeSize)
-                                    .background(Color.red.opacity(0.14), in: Circle())
-                                    // A one-tap discard needs the full 44pt
-                                    // target, not just the drawn circle.
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Close")
-                            .accessibilityIdentifier("addTransaction.close")
-                            .keyboardShortcut(.cancelAction)
-                        }
-                    }
-                    // Mirrors the close button on the other side of the amount.
+                    // The optional photo importer sits at the leading edge of the amount row.
                     .overlay(alignment: .topLeading) {
                         if let onImportFromPhotos {
                             Button {
@@ -626,7 +602,7 @@ struct AddTransactionView: View {
                                     }
                                     .offset(x: -2, y: 2)
                                     .foregroundStyle(Color.accentColor)
-                                    .frame(width: closeSize, height: closeSize)
+                                    .frame(width: amountAccessorySize, height: amountAccessorySize)
                                     .background(Color.accentColor.opacity(0.14), in: Circle())
                                     .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
@@ -827,10 +803,8 @@ struct AddTransactionView: View {
                     }
                 }
 
-                // Cancel ends the form rather than sitting in the navigation
-                // bar. Adding has the close button beside the amount instead,
-                // reachable with the keypad up, so a second way out would
-                // only duplicate it.
+                // Editing keeps an explicit Cancel row; new entries are
+                // dismissed with the sheet's interactive gesture.
                 if isEditing {
                     Section {
                         Button(role: .destructive, action: cancelEntry) {
@@ -896,6 +870,13 @@ struct AddTransactionView: View {
                     .disabled(saveDisabled)
                     .opacity(0)
                     .accessibilityHidden(true)
+                // Keep Escape available in the add flow without restoring a visible close button.
+                if !isEditing {
+                    Button(action: cancelEntry) { EmptyView() }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 keyboardShown = true
@@ -908,8 +889,7 @@ struct AddTransactionView: View {
             // have a title up there and keep the stock inset.
             .contentMargins(.top, isEditing ? nil : 8, for: .scrollContent)
             // Only edits carry a title. Every add flow opens on the amount
-            // alone: the sheet's close button sits beside it, so a title bar
-            // would only push the form down.
+            // alone; a title bar would only push the form down.
             .navigationDestination(isPresented: $showCategoryPicker) {
                 CategoryPickerView(
                     selectedCategoryId: $selectedCategoryId,

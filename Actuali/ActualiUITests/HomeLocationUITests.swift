@@ -83,9 +83,9 @@ final class HomeLocationUITests: XCTestCase {
         let control = toggle.switches.firstMatch
         (control.exists ? control : toggle).tap()
         XCTAssertEqual(toggle.value as? String, "1")
-        let close = atHome.buttons["addTransaction.close"]
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "add sheet did not close")
+        dismissAddTransactionSheet(in: atHome)
+        XCTAssertTrue(atHome.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
+                      "add sheet did not close")
         openAddTransactionSheet(in: atHome)
         XCTAssertEqual(saveLocationToggle(in: atHome).value as? String, "0",
                        "the next entry inherited the last entry's Save Location")

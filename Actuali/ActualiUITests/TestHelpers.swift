@@ -19,14 +19,41 @@ extension XCTestCase {
 
     /// Tap the Quick Add button on the current page and wait for the entry
     /// sheet. By identifier: the account detail's "+" has the same label. The
-    /// sheet carries no title, so its close button marks it.
+    /// amount sign marks the sheet because the add form has no title.
     @MainActor
     func openAddTransactionSheet(in app: XCUIApplication) {
         let addButton = app.buttons["quickAdd.button"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 10), "Quick Add button not found")
         addButton.tap()
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForExistence(timeout: 10),
                       "add sheet did not present")
+    }
+
+    /// Dismiss Add Transaction using the sheet's native pull-down gesture.
+    /// The form must be at its top first, otherwise the drag only scrolls its content.
+    @MainActor
+    func dismissAddTransactionSheet(in app: XCUIApplication) {
+        if app.amountKeypad.exists {
+            app.buttons["Done"].firstMatch.tap()
+            XCTAssertTrue(app.amountKeypad.waitForNonExistence(timeout: 5),
+                          "the amount keypad stayed up after Done")
+        }
+        let source = app.buttons["addTransaction.category"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5), "add transaction sheet content not found")
+        for _ in 0..<8 where !source.isHittable {
+            app.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(source.isHittable, "add transaction form did not scroll back to the top")
+        dragSheetContentDown(from: source, in: app)
+    }
+
+    /// Drag from the sheet's scrolling content rather than its bar, so the
+    /// gesture exercises interactive dismissal instead of the grabber.
+    @MainActor
+    func dragSheetContentDown(from element: XCUIElement, in app: XCUIApplication) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     /// Open the Budget View submenu from the Budget tab's ellipsis menu.

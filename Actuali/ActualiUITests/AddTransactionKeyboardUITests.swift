@@ -2,15 +2,13 @@ import XCTest
 
 /// Repro for the "can't back out of Add Transaction" report (actios-j4nn).
 ///
-/// Focusing the amount field brought up the decimal pad with no Done bar:
-/// the SwiftUI keyboard toolbar only attaches to SwiftUI text fields, and
-/// AmountInputField is a UIKit-backed UITextField. The decimal pad has no
-/// return key and covers the tab bar, so there was no way out. The
-/// sheet-presented add flow (account detail "+", notification prefill) also
-/// had no Cancel button — only the edit flow did.
+/// Focusing the amount field brings up the decimal pad. AmountInputField is
+/// UIKit-backed, so the keyboard needs its own Done action; the sheet can then
+/// be dismissed with the system pull-down gesture. The add flow has no Cancel
+/// row — only the edit flow does.
 final class AddTransactionKeyboardUITests: XCTestCase {
     @MainActor
-    func testAmountFieldShowsDoneBarAndDismissesKeyboard() {
+    func testAmountFieldShowsDoneBarAndSheetCanBeDismissed() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-presentAddTransaction"]
         app.launch()
@@ -38,16 +36,32 @@ final class AddTransactionKeyboardUITests: XCTestCase {
         XCTAssertTrue(app.amountKeypad.waitForNonExistence(timeout: 5),
                       "keyboard did not dismiss after tapping Done")
 
-        // With the keyboard gone the close button is reachable — the
-        // reporter's actual goal was backing out, and the sheet blocks the
-        // tab bar until it closes.
-        let close = app.buttons["addTransaction.close"]
-        XCTAssertTrue(close.isHittable, "close button not reachable after dismissing the keyboard")
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "add sheet did not close")
+        // The add form has no explicit close control; use the sheet's native
+        // pull-down gesture after Done has hidden the keyboard.
+        XCTAssertFalse(app.buttons["addTransaction.close"].exists,
+                       "add flow still shows a close button")
+        let addSheet = app.buttons["addTransaction.sign"]
+        XCTAssertTrue(addSheet.exists, "add sheet did not present")
+        dismissAddTransactionSheet(in: app)
+        XCTAssertTrue(addSheet.waitForNonExistence(timeout: 5), "add sheet did not close")
         XCTAssertTrue(app.tabBars.buttons["Accounts"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["Accounts"].isHittable,
                       "tab bar not reachable after closing the sheet")
+    }
+
+    /// Escape remains a keyboard dismissal shortcut even though the add flow has no close button.
+    @MainActor
+    func testEscapeDismissesAddSheetWhileAmountKeyboardIsVisible() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-presentAddTransaction"]
+        app.launch()
+
+        let amountSign = app.buttons["addTransaction.sign"]
+        XCTAssertTrue(amountSign.waitForExistence(timeout: 10), "add sheet did not present")
+        XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10), "amount keypad did not appear")
+
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        XCTAssertTrue(amountSign.waitForNonExistence(timeout: 5), "Escape did not dismiss the add sheet")
     }
 
     /// The operators sit on the keypad as one-tap keys.
@@ -133,9 +147,9 @@ final class AddTransactionKeyboardUITests: XCTestCase {
         app.keys["5"].tap()
         XCTAssertEqual(amountField.value as? String, "0.05")
 
-        let close = app.buttons["addTransaction.close"]
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "add sheet did not close")
+        let amountSign = app.buttons["addTransaction.sign"]
+        dismissAddTransactionSheet(in: app)
+        XCTAssertTrue(amountSign.waitForNonExistence(timeout: 10), "add sheet did not close")
 
         openAddTransactionSheet(in: app)
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10),
@@ -330,7 +344,7 @@ final class AddTransactionKeyboardUITests: XCTestCase {
     }
 
     @MainActor
-    func testSheetPresentedAddFlowShowsCancel() {
+    func testSheetPresentedAddFlowCanBeDismissedWithoutCloseButton() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "0"]
         app.launch()
@@ -344,23 +358,15 @@ final class AddTransactionKeyboardUITests: XCTestCase {
         // Quick Add, not the toolbar "+": a phone-width screen doesn't show it.
         openAddTransactionSheet(in: app)
 
-        // The sheet carries no title, so its close button marks it.
-        let addSheet = app.buttons["addTransaction.close"]
+        // The sheet carries no title and has no explicit close button.
+        let addSheet = app.buttons["addTransaction.sign"]
         XCTAssertTrue(addSheet.waitForExistence(timeout: 5), "add sheet did not present")
+        XCTAssertFalse(app.buttons["addTransaction.close"].exists,
+                       "add flow still shows a close button")
         XCTAssertFalse(app.navigationBars["Add Transaction"].exists, "add sheet shows a title")
 
-        // The sheet autofocuses the amount field, and Cancel is a row at the
-        // foot of the form now — drop the keyboard first, then reach it.
-        if app.amountKeypad.waitForExistence(timeout: 5) {
-            app.buttons["Done"].tap()
-        }
-
-        let close = app.buttons["addTransaction.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5),
-                      "no close button on the sheet-presented add flow")
-        close.tap()
-
+        dismissAddTransactionSheet(in: app)
         XCTAssertTrue(addSheet.waitForNonExistence(timeout: 5),
-                      "add sheet did not dismiss after tapping close")
+                      "add sheet did not dismiss after swiping down")
     }
 }

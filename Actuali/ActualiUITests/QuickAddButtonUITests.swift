@@ -73,7 +73,7 @@ final class QuickAddButtonUITests: XCTestCase {
         XCTAssertTrue(app.buttons["accounts.topBox"].waitForExistence(timeout: 20), "Accounts did not open")
 
         app.typeKey("n", modifierFlags: .command)
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForExistence(timeout: 10),
                       "Command-N did not open the add sheet")
     }
 
@@ -91,7 +91,7 @@ final class QuickAddButtonUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "Add Account sheet did not open")
 
         app.typeKey("n", modifierFlags: .command)
-        XCTAssertFalse(app.buttons["addTransaction.close"].waitForExistence(timeout: 3),
+        XCTAssertFalse(app.buttons["addTransaction.sign"].waitForExistence(timeout: 3),
                        "Command-N opened the add form over the open sheet")
         XCTAssertTrue(sheet.exists, "Command-N closed the open sheet")
     }
@@ -110,11 +110,8 @@ final class QuickAddButtonUITests: XCTestCase {
         accountRow.tap()
 
         openAddTransactionSheet(in: app)
-        app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.amountKeypad.waitForNonExistence(timeout: 5), "the keypad stayed up")
-
-        dragSheetContentDown(from: app.buttons["addTransaction.category"], in: app)
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForNonExistence(timeout: 10),
+        dismissAddTransactionSheet(in: app)
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
                       "the swipe refreshed the account instead of closing the form")
     }
 
@@ -135,15 +132,6 @@ final class QuickAddButtonUITests: XCTestCase {
         dragSheetContentDown(from: firstRow, in: app)
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10),
                       "the swipe refreshed the list instead of closing the sheet")
-    }
-
-    /// A drag that starts on the sheet's scrolling content, not on its bar: a
-    /// drag on the bar closes a sheet whether or not its content refreshes.
-    @MainActor
-    private func dragSheetContentDown(from element: XCUIElement, in app: XCUIApplication) {
-        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
-        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     @MainActor

@@ -92,9 +92,9 @@ final class ListMarginsUITests: XCTestCase {
         app.tabBars.buttons["Budget"].tap()
         measure(topBox("budget.topBox"), "Clean budget summary")
         openAddTransactionSheet(in: app)
-        // The amount row, found by the close button beside the amount: the
-        // pages under the sheet stay in the hierarchy.
-        measure(app.cells.containing(.button, identifier: "addTransaction.close").firstMatch, "Add Transaction")
+        // The amount row, found by its sign control: the pages under the
+        // sheet stay in the hierarchy.
+        measure(app.cells.containing(.button, identifier: "addTransaction.sign").firstMatch, "Add Transaction")
         return result
     }
 }

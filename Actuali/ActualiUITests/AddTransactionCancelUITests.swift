@@ -1,15 +1,13 @@
 import XCTest
 
-/// The add flow must offer a way out that discards everything entered
-/// (issue #281). The form is a sheet over the page the Quick Add button was
-/// tapped on, so closing it dismisses back to that page rather than jumping to
-/// the Start Page.
+/// The add flow can be dismissed with the sheet's native pull-down gesture
+/// (issue #281). It returns to the page the Quick Add button was tapped on,
+/// rather than jumping to the Start Page.
 final class AddTransactionCancelUITests: XCTestCase {
-    /// Types an amount, then closes the form with the button beside the
-    /// amount. The add flow has no Cancel row; the close button stays
-    /// reachable with the keypad up, and discards without asking.
+    /// Types an amount, then dismisses the sheet with its native pull-down
+    /// gesture. The add flow has no Cancel row or explicit close button.
     @MainActor
-    private func enterAmountAndCancel(in app: XCUIApplication) {
+    private func enterAmountAndDismiss(in app: XCUIApplication) {
         let amountField = app.textFields.matching(
             NSPredicate(format: "placeholderValue == '0.00'")
         ).firstMatch
@@ -19,8 +17,9 @@ final class AddTransactionCancelUITests: XCTestCase {
                       "keyboard did not appear")
         amountField.typeText("500")
         XCTAssertFalse(app.buttons["Cancel"].exists, "add flow still shows a Cancel row")
+        XCTAssertFalse(app.buttons["addTransaction.close"].exists, "add flow still shows a close button")
 
-        app.buttons["addTransaction.close"].tap()
+        dismissAddTransactionSheet(in: app)
     }
 
     /// Asserts the amount field shows its placeholder again — the entered
@@ -39,7 +38,7 @@ final class AddTransactionCancelUITests: XCTestCase {
     }
 
     @MainActor
-    func testCloseStaysOnTheOpeningPageAndClearsTheForm() {
+    func testSwipeDismissStaysOnTheOpeningPageAndClearsTheForm() {
         let app = XCUIApplication()
         // -startTab feeds UserDefaults via the argument domain, the same key
         // the Settings Start Page picker persists. It differs from the page
@@ -48,10 +47,10 @@ final class AddTransactionCancelUITests: XCTestCase {
         app.launch()
 
         openAddTransactionSheet(in: app)
-        enterAmountAndCancel(in: app)
+        enterAmountAndDismiss(in: app)
 
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForNonExistence(timeout: 10),
-                      "add sheet stayed open after closing")
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
+                      "add sheet stayed open after swiping down")
         // The Budget tab has no navigation header; verify the selected tab.
         expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: app.tabBars.buttons["Budget"])
         waitForExpectations(timeout: 5)
@@ -71,7 +70,7 @@ final class AddTransactionCancelUITests: XCTestCase {
 
         expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: app.tabBars.buttons["Accounts"])
         waitForExpectations(timeout: 15)
-        XCTAssertFalse(app.buttons["addTransaction.close"].exists,
+        XCTAssertFalse(app.buttons["addTransaction.sign"].exists,
                        "the app opened on the add form instead of the page underneath")
     }
 }

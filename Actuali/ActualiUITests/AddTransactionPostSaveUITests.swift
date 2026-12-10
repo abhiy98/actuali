@@ -49,8 +49,8 @@ final class AddTransactionPostSaveUITests: XCTestCase {
         // Quick Add, not the toolbar "+": a phone-width screen doesn't show it.
         openAddTransactionSheet(in: app)
 
-        // The sheet carries no title, so its close button marks it.
-        let addSheet = app.buttons["addTransaction.close"]
+        // The sheet carries no title, so its amount sign marks it.
+        let addSheet = app.buttons["addTransaction.sign"]
         XCTAssertTrue(addSheet.waitForExistence(timeout: 5), "add sheet did not present")
         XCTAssertFalse(app.navigationBars["Add Transaction"].exists, "add sheet shows a title")
 
@@ -77,7 +77,7 @@ final class AddTransactionPostSaveUITests: XCTestCase {
 
         // The sheet closes and the page it was opened from is still showing:
         // the save no longer routes to the account's transaction list.
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForNonExistence(timeout: 10),
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
                       "add sheet stayed open after saving")
         expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: app.tabBars.buttons["Budget"])
         waitForExpectations(timeout: 5)
@@ -97,7 +97,7 @@ final class AddTransactionPostSaveUITests: XCTestCase {
         openAddTransactionSheet(in: app)
         enterAmountAndSave(in: app)
 
-        XCTAssertTrue(app.buttons["addTransaction.close"].waitForNonExistence(timeout: 10),
+        XCTAssertTrue(app.buttons["addTransaction.sign"].waitForNonExistence(timeout: 10),
                       "add sheet stayed open after saving")
         XCTAssertTrue(allAccountsRow.waitForExistence(timeout: 10),
                       "did not return to the Accounts overview after saving")
