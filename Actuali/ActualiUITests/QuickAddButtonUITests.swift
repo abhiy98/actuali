@@ -43,6 +43,30 @@ final class QuickAddButtonUITests: XCTestCase {
     }
 
     @MainActor
+    func testTappingOutsideTheQuickAddCircleDoesNotOpenTheForm() {
+        let app = launch(initialTab: 0)
+        let addButton = app.buttons["quickAdd.button"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 10), "Quick Add button not found")
+        XCTAssertTrue(addButton.isHittable, "Quick Add button should be hittable")
+
+        // The accessibility frame is rectangular even when the visible glass
+        // is circular. Its four corners are outside the circle and must not
+        // activate the button.
+        for (name, offset) in [
+            ("top-left", CGVector(dx: 0.05, dy: 0.05)),
+            ("top-right", CGVector(dx: 0.95, dy: 0.05)),
+            ("bottom-left", CGVector(dx: 0.05, dy: 0.95)),
+            ("bottom-right", CGVector(dx: 0.95, dy: 0.95)),
+        ] {
+            addButton.coordinate(withNormalizedOffset: offset).tap()
+            XCTAssertFalse(
+                app.buttons["addTransaction.close"].waitForExistence(timeout: 2),
+                "Tapping the \(name) corner outside the circle should not open Add Transaction"
+            )
+        }
+    }
+
+    @MainActor
     func testTappingTheButtonOpensTheFormWithTheAmountFocused() {
         let app = launch(initialTab: 0, arguments: [
             "-llm.enabled", "NO", "-llm.provider", "openAICompatible",

@@ -58,6 +58,10 @@ private struct QuickAddButtonModifier: ViewModifier {
                 if isShown {
                     QuickAddButton { (action ?? Self.openSharedSheet)(sourceID) }
                         .zoomSource(id: sourceID, in: namespace)
+                        // The transition source wraps the button; define hit testing
+                        // on the composed control so its rectangular wrapper cannot
+                        // make the corners around the glass circle tappable.
+                        .contentShape(Circle())
                         .padding(QuickAddButton.margin)
                         // A search keyboard covers the button rather than
                         // pushing it up over the results.
@@ -101,7 +105,6 @@ private struct QuickAddButton: View {
         }
         .buttonStyle(.plain)
         .modifier(QuickAddBackground())
-        .contentShape(Circle())
         .accessibilityLabel("Add Transaction")
         .accessibilityIdentifier("quickAdd.button")
     }
