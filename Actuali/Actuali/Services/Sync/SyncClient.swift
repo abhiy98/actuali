@@ -236,6 +236,17 @@ actor SyncClient {
         )
     }
 
+    /// Evaluates a transaction's category rules on the sync actor so a live
+    /// Add Transaction form never runs the rules engine on the main actor.
+    func previewCategory(for transaction: Transaction) async throws -> String? {
+        let prepared = try await prepareRules()
+        return RulesEngine.apply(
+            transaction,
+            rules: prepared.rules,
+            context: prepared.context
+        ).transaction.categoryId
+    }
+
     // MARK: - Public API
 
     /// Create a transaction (optimistic local-first).

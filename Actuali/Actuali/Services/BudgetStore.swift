@@ -8715,12 +8715,7 @@ final class BudgetStore: ObservableObject {
                 resultCategoryId: historyCategoryId
             )
         }
-        let prepared = try await syncClient.prepareRules()
-        let resultCategoryId = RulesEngine.apply(
-            transaction,
-            rules: prepared.rules,
-            context: prepared.context
-        ).transaction.categoryId
+        let resultCategoryId = try await syncClient.previewCategory(for: transaction)
         return AutomaticCategoryPreview(
             sourceCategoryId: historyCategoryId,
             resultCategoryId: resultCategoryId
