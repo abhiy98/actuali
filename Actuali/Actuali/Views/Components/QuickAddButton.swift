@@ -100,6 +100,7 @@ private struct QuickAddButton: View {
                 .frame(width: Self.diameter, height: Self.diameter)
                 .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .modifier(QuickAddBackground())
         .accessibilityLabel("Add Transaction")
         .accessibilityIdentifier("quickAdd.button")
