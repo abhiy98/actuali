@@ -3,6 +3,8 @@ import SwiftUI
 struct SmartInboxView: View {
     @EnvironmentObject private var store: BudgetStore
     let budgetId: String
+    let selectedItemID: String?
+    @State private var didOpenSelectedItem = false
     @State private var items: [SmartInboxItem] = []
     @State private var priority: SmartInboxAI.Priority?
     @State private var loaded = false
@@ -10,6 +12,11 @@ struct SmartInboxView: View {
     @State private var draft: Rule?
     @State private var merging: SmartInboxItem?
     @State private var busy = false
+
+    init(budgetId: String, selectedItemID: String? = nil) {
+        self.budgetId = budgetId
+        self.selectedItemID = selectedItemID
+    }
 
     var body: some View {
         List {
@@ -155,6 +162,16 @@ struct SmartInboxView: View {
         if updated != items {
             priority = nil
             items = updated
+        }
+        if !didOpenSelectedItem,
+           let selectedItemID,
+           let selected = updated.first(where: { $0.id == selectedItemID }) {
+            didOpenSelectedItem = true
+            if let rule = selected.ruleDraft {
+                draft = rule
+            } else {
+                editing = selected
+            }
         }
         loaded = true
     }

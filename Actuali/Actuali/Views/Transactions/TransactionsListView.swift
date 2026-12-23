@@ -29,6 +29,24 @@ enum AccountTransactionsScope: String, Hashable {
 struct TransactionsListView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     var scope: AccountTransactionsScope?
+    var payeeId: String?
+    var payeeName: String?
+    var initialSearchText: String?
+
+    init(
+        scope: AccountTransactionsScope? = nil,
+        payeeId: String? = nil,
+        payeeName: String? = nil,
+        initialSearchText: String? = nil
+    ) {
+        self.scope = scope
+        self.payeeId = payeeId
+        self.payeeName = payeeName
+        self.initialSearchText = initialSearchText
+        _searchText = State(initialValue: initialSearchText ?? "")
+        _isTransactionSearchActive = State(initialValue: initialSearchText != nil)
+    }
+
     @AppStorage("showUpcomingScheduledTransactions") private var showUpcomingSchedules = true
     @State private var pager: TransactionPager?
     @State private var searchText = ""
@@ -37,6 +55,14 @@ struct TransactionsListView: View {
     @State private var editingTransaction: Transaction?
     @State private var isSelecting = false
     @State private var selectedTransactionIds: Set<String> = []
+
+    private var navigationTitle: String {
+        if let payeeName { return payeeName }
+        if let scope { return scope.title }
+        return initialSearchText == nil
+            ? String(localized: "All Accounts")
+            : String(localized: "All Transactions")
+    }
 
     private var searchQuery: String? {
         let trimmed = searchText.trimmingCharacters(in: .whitespaces)
@@ -103,10 +129,11 @@ struct TransactionsListView: View {
         }
         let store = budgetStore
         let scope = scope
+        let payeeId = self.payeeId
         let created = TransactionPager { offset, limit, search in
             await store.fetchTransactions(
                 accountIds: scope?.accountIds(in: store.accounts),
-                limit: limit, offset: offset, search: search,
+                limit: limit, offset: offset, search: search, payeeId: payeeId,
                 statusFilter: store.transactionStatusFilter
             )
         }
@@ -120,7 +147,8 @@ struct TransactionsListView: View {
 
     var body: some View {
         let shouldShowUpcomingSchedules = showUpcomingSchedules
-            && searchQuery == nil && budgetStore.transactionStatusFilter.includesUpcomingSchedules
+            && searchQuery == nil && payeeId == nil
+            && budgetStore.transactionStatusFilter.includesUpcomingSchedules
         let scheduledEntries = shouldShowUpcomingSchedules && budgetStore.schedulesLoaded
             ? upcomingScheduleEntries : []
 
@@ -239,7 +267,7 @@ struct TransactionsListView: View {
         }
         .readableWidth()
         .quickAddButton(isVisible: !isSelecting)
-        .navigationTitle(scope?.title ?? String(localized: "All Accounts"))
+        .navigationTitle(navigationTitle)
         .onDemandSearch(
             text: $searchText,
             isPresented: $isTransactionSearchActive,

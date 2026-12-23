@@ -36,6 +36,7 @@ struct TransactionSearchMatcher {
         }
         // The hidden JSON must not match; the visible summary line should.
         if transaction.payeeName?.localizedCaseInsensitiveContains(query) == true ||
+            transaction.importedPayee?.localizedCaseInsensitiveContains(query) == true ||
             transaction.categoryName?.localizedCaseInsensitiveContains(query) == true ||
             transaction.notes.map({ PurchaseNote($0).visibleText.localizedCaseInsensitiveContains(query) }) == true {
             return true

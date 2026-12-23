@@ -2,10 +2,15 @@ import SwiftUI
 
 struct MainTabView: View {
     @State private var selectedTab = initialTab()
+    @State private var previousSelectedTab = initialTab()
+    @State private var universalSearchQuery = ""
     @StateObject private var notificationRouter = NotificationRouter.shared
+    @StateObject private var universalSearchRouter = UniversalSearchRouter()
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.isWideLayout) private var isWideLayout
     @Namespace private var quickAddNamespace
+
+    private static let searchTab = 5
 
     private static func initialTab() -> Int {
         #if DEBUG
@@ -66,6 +71,37 @@ struct MainTabView: View {
                 notificationRouter.pendingTabNavigation = nil
             }
         }
+        .onChange(of: selectedTab) { oldTab, _ in
+            if oldTab != Self.searchTab {
+                previousSelectedTab = oldTab
+            }
+        }
+        .onChange(of: budgetStore.currentBudgetId) { _, _ in
+            universalSearchQuery = ""
+        }
+        .onChange(of: universalSearchRouter.pendingTab) { _, tab in
+            guard let tab else { return }
+            selectedTab = tab
+            universalSearchRouter.pendingTab = nil
+        }
+        .onChange(of: universalSearchRouter.pendingBudgetTarget) { _, target in
+            guard let target else { return }
+            selectedTab = 1
+            Task { @MainActor in
+                await Task.yield()
+                universalSearchRouter.activeBudgetTarget = target
+                universalSearchRouter.pendingBudgetTarget = nil
+            }
+        }
+        .onChange(of: universalSearchRouter.pendingBudgetDisplayTarget) { _, target in
+            guard let target else { return }
+            selectedTab = 1
+            Task { @MainActor in
+                await Task.yield()
+                universalSearchRouter.activeBudgetDisplayTarget = target
+                universalSearchRouter.pendingBudgetDisplayTarget = nil
+            }
+        }
         // One sheet for every way in: the Quick Add button, the Home Screen
         // quick action and the widget link. It lives here rather than on a
         // page so it opens from any tab.
@@ -79,15 +115,24 @@ struct MainTabView: View {
         // Here rather than on the Quick Add button, which isn't on More.
         // Invisible, like the form's Command-Return.
         .background {
-            Button {
-                // The shortcut still fires under a sheet or alert, and presenting
-                // from here would replace that sheet, dropping an unsaved edit.
-                guard !Self.keyWindowIsPresenting else { return }
-                notificationRouter.pendingAddTransaction = true
-            } label: { EmptyView() }
-                .keyboardShortcut("n", modifiers: .command)
-                .opacity(0)
-                .accessibilityHidden(true)
+            ZStack {
+                Button {
+                    // The shortcut still fires under a sheet or alert, and presenting
+                    // from here would replace that sheet, dropping an unsaved edit.
+                    guard !Self.keyWindowIsPresenting else { return }
+                    notificationRouter.pendingAddTransaction = true
+                } label: { EmptyView() }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+                Button {
+                    guard !Self.keyWindowIsPresenting else { return }
+                    universalSearchRouter.pendingTab = Self.searchTab
+                } label: { EmptyView() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
         }
         #if DEBUG
         // Lets UI tests start with the form open.
@@ -108,7 +153,20 @@ struct MainTabView: View {
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only
     /// takes effect for tabs declared this way. Renders identically to the
     /// `tabItem` form in compact width.
+    /// Keep search attached to its dedicated tab rather than the TabView:
+    /// a TabView-level searchable modifier also surfaces a field on Budget.
+    /// iOS 27 needs explicit activation to preserve the separate Search control.
+    @ViewBuilder
     private var tabs: some View {
+        if #available(iOS 27.0, *) {
+            tabView
+                .tabViewSearchActivation(.searchTabSelection)
+        } else {
+            tabView
+        }
+    }
+
+    private var tabView: some View {
         TabView(selection: $selectedTab) {
             Tab(value: 1) {
                 BudgetView()
@@ -116,9 +174,6 @@ struct MainTabView: View {
                 Label("Budget", systemImage: "wallet.bifold")
             }
             .badge(overspentCount)
-            // On the tab, not its label: under the Tab API the tab's own
-            // modifiers are what reach the tab bar item. XCUITest cannot read
-            // it, but VoiceOver has no other source for the count.
             .accessibilityValue(Text(Self.overspentBadgeValue(count: overspentCount)))
 
             Tab(value: 0) {
@@ -127,8 +182,6 @@ struct MainTabView: View {
                 Label("Accounts", systemImage: "building.columns")
             }
 
-            // Tag 2 was the Add tab. The others keep their numbers, which the
-            // `-initialTab` launch argument and StartTab.tabTag rely on.
             Tab(value: 3) {
                 ReportsTabView()
             } label: {
@@ -140,7 +193,19 @@ struct MainTabView: View {
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
+
+            Tab(value: Self.searchTab, role: .search) {
+                NavigationStack {
+                    UniversalSearchView(query: $universalSearchQuery) {
+                        universalSearchQuery = ""
+                        selectedTab = previousSelectedTab
+                    }
+                }
+                .searchable(text: $universalSearchQuery, prompt: Text("Search items"))
+            }
+            .accessibilityIdentifier("universalSearch.tab")
         }
+        .environmentObject(universalSearchRouter)
     }
 }
 

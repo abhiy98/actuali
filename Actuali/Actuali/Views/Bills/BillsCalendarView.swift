@@ -20,6 +20,16 @@ struct BillsCalendarView: View {
     @State private var pendingDelete: ScheduleSummary? = nil
     @State private var showingUpcomingBreakdown: Bool = false
 
+    init(
+        tabMode: BillsTabMode = .recurring,
+        activeFilter: BillFilter = .upcoming,
+        accountFilter: BillAccountFilter = .all
+    ) {
+        _tabMode = State(initialValue: tabMode)
+        _activeFilter = State(initialValue: activeFilter)
+        _accountFilter = State(initialValue: accountFilter)
+    }
+
     private var today: DayDate {
         DayDate.today()
     }

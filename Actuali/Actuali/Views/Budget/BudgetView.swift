@@ -70,6 +70,7 @@ struct BudgetView: View {
     }
 
     @EnvironmentObject var budgetStore: BudgetStore
+    @EnvironmentObject private var universalSearchRouter: UniversalSearchRouter
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
     @State private var selectedMonth = currentMonthString()
@@ -90,6 +91,8 @@ struct BudgetView: View {
     @State private var sticky = StickyGroupTracker()
     @State private var stickyHeaderHeight: CGFloat = 44
     @State private var categoryFilter: BudgetCategoryFilter = .all
+    @State private var searchRevealedCategoryID: String?
+    @State private var searchRevealedGroupID: String?
     @State private var templateResult: GoalTemplateResultAlert?
     @State private var isRunningBudgetAction = false
     @State private var monthNote: EntityNote = .unsupported
@@ -98,6 +101,7 @@ struct BudgetView: View {
     @State private var monthNoteMonth: String?
     @State private var editingMonthNote = false
     @State private var editingBudgetViewOptions = false
+    @State private var budgetViewOptionsTargetID: String?
     @State private var budgetToUnlock: BudgetStore.RemoteBudget?
     /// The menu action that is asking first, because it replaces amounts.
     @State private var pendingReplacement: BudgetMenuAction?
@@ -189,6 +193,17 @@ struct BudgetView: View {
             .onAppear {
                 selectedMonth = budgetStore.lastViewedBudgetMonth ?? selectedMonth
             }
+            .onChange(of: universalSearchRouter.activeBudgetDisplayTarget) { _, target in
+                guard let target else { return }
+                switch target {
+                case .screen:
+                    budgetViewOptionsTargetID = nil
+                case .option(let id):
+                    budgetViewOptionsTargetID = id
+                }
+                editingBudgetViewOptions = true
+                universalSearchRouter.activeBudgetDisplayTarget = nil
+            }
             .onChange(of: budgetStore.currentBudgetId) { _, _ in
                 // The last file's note for the same month string isn't this
                 // file's note.
@@ -227,8 +242,10 @@ struct BudgetView: View {
                     note: displayedMonthNote.text
                 )
             }
-            .sheet(isPresented: $editingBudgetViewOptions) {
-                BudgetViewSheet()
+            .sheet(isPresented: $editingBudgetViewOptions, onDismiss: {
+                budgetViewOptionsTargetID = nil
+            }) {
+                BudgetViewSheet(scrollTo: budgetViewOptionsTargetID)
             }
             .modifier(BudgetMenuPresentations(
                 month: selectedMonth,
@@ -351,6 +368,7 @@ struct BudgetView: View {
                         onRename: { beginRenaming($0) },
                         onDelete: { requestDeleteCategory(id: $0.categoryId, name: $0.categoryName, isIncome: false) }
                     )
+                    .id(Self.categoryScrollID(category.categoryId))
                 }
             }
         }, pinnedHeader: {
@@ -360,6 +378,7 @@ struct BudgetView: View {
         }, rowHeader: {
             compactGroupHeader(group, docked: nil, tracksDock: false)
         })
+        .id(Self.groupScrollID(group.id))
     }
 
     private func compactGroupHeader(
@@ -423,7 +442,7 @@ struct BudgetView: View {
     @ViewBuilder
     private func incomeSection(_ budget: BudgetMonth) -> some View {
         let isCollapsed = collapsedGroups.contains(Self.incomeGroupCollapseID)
-        let categories = displayedIncomeCategories(in: budget)
+        let categories = incomeCategoriesForTable(in: budget)
         compactSection(id: Self.incomeGroupCollapseID, hidesHeader: groupedCategories.isEmpty, rows: {
             if !isCollapsed {
                 ForEach(categories) { income in
@@ -441,6 +460,7 @@ struct BudgetView: View {
                         onShowTransactions: showTransactions,
                         onDelete: { requestDeleteCategory(id: income.categoryId, name: income.categoryName, isIncome: true) }
                     )
+                    .id(Self.categoryScrollID(income.categoryId))
                 }
             }
         }, pinnedHeader: {
@@ -450,6 +470,7 @@ struct BudgetView: View {
         }, rowHeader: {
             compactIncomeHeader(budget, docked: nil, tracksDock: false)
         })
+        .id(Self.groupScrollID(Self.incomeGroupCollapseID))
     }
 
     private func compactIncomeHeader(
@@ -885,20 +906,34 @@ struct BudgetView: View {
             }
         }
         .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
-        let table = budgetTable(budget)
-            .gesture(
-                DragGesture(minimumDistance: 30)
-                    .onEnded { value in
-                        let dx = value.translation.width
-                        let dy = value.translation.height
-                        guard abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
-                        if dx > 0 {
-                            selectedMonth = Self.shiftMonth(selectedMonth, by: -1)
-                        } else {
-                            selectedMonth = Self.shiftMonth(selectedMonth, by: 1)
+        let table = ScrollViewReader { proxy in
+            budgetTable(budget)
+                .gesture(
+                    DragGesture(minimumDistance: 30)
+                        .onEnded { value in
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            guard abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
+                            if dx > 0 {
+                                selectedMonth = Self.shiftMonth(selectedMonth, by: -1)
+                            } else {
+                                selectedMonth = Self.shiftMonth(selectedMonth, by: 1)
+                            }
                         }
-                    }
-            )
+                )
+                .onChange(of: universalSearchRouter.activeBudgetTarget, initial: true) { _, target in
+                    guard let target else { return }
+                    navigateToSearchTarget(target, in: budget, using: proxy)
+                }
+                .onChange(of: budgetStore.currentBudgetId) { _, _ in
+                    searchRevealedCategoryID = nil
+                    searchRevealedGroupID = nil
+                }
+                .onChange(of: selectedMonth) { _, _ in
+                    searchRevealedCategoryID = nil
+                    searchRevealedGroupID = nil
+                }
+        }
         return Group {
             // Before iOS 26 Compact keeps its docked-header layout. Otherwise
             // the summary is a bar over the table, so rows scroll under its glass.
@@ -978,7 +1013,7 @@ struct BudgetView: View {
 
             // Income group last, matching the bottom of the web UI's
             // budget table.
-            if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
+            if categoryFilter == .all, (!incomeCategoriesForTable(in: budget).isEmpty || searchRevealedGroupID == Self.incomeGroupCollapseID) {
                 incomeSection(budget)
             }
         }
@@ -1032,12 +1067,14 @@ struct BudgetView: View {
                 ForEach(groupedCategories, id: \.id) { group in
                     // The first group's header is the bar's until it scrolls away.
                     cleanGroupSection(group, showsHeader: group.id != sectionIDs.first)
+                        .id(Self.groupScrollID(group.id))
                 }
 
                 // Income group last, matching the bottom of the web UI's
                 // budget table.
-                if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
+                if categoryFilter == .all, (!incomeCategoriesForTable(in: budget).isEmpty || searchRevealedGroupID == Self.incomeGroupCollapseID) {
                     cleanIncomeSection(budget, showsHeader: Self.incomeGroupCollapseID != sectionIDs.first)
+                        .id(Self.groupScrollID(Self.incomeGroupCollapseID))
                 }
             }
             // Collapse state lives in @AppStorage, and a write to that lands
@@ -1080,7 +1117,7 @@ struct BudgetView: View {
     /// Every section in table order, which is what the top bar steps through.
     private func tableSectionIDs(_ budget: BudgetMonth) -> [String] {
         groupedCategories.map(\.id)
-            + (categoryFilter == .all && !displayedIncomeCategories(in: budget).isEmpty
+            + (categoryFilter == .all && (!incomeCategoriesForTable(in: budget).isEmpty || searchRevealedGroupID == Self.incomeGroupCollapseID)
                 ? [Self.incomeGroupCollapseID] : [])
     }
 
@@ -1163,6 +1200,7 @@ struct BudgetView: View {
                         onRename: { beginRenaming($0) },
                         onDelete: { requestDeleteCategory(id: $0.categoryId, name: $0.categoryName, isIncome: false) }
                     )
+                    .id(Self.categoryScrollID(category.categoryId))
                 }
             }
         } header: {
@@ -1176,7 +1214,7 @@ struct BudgetView: View {
     @ViewBuilder
     private func cleanIncomeSection(_ budget: BudgetMonth, showsHeader: Bool) -> some View {
         let isCollapsed = collapsedGroups.contains(Self.incomeGroupCollapseID)
-        let categories = displayedIncomeCategories(in: budget)
+        let categories = incomeCategoriesForTable(in: budget)
         Section {
             if !isCollapsed {
                 cleanCard(categories) { income in
@@ -1192,6 +1230,7 @@ struct BudgetView: View {
                         onShowTransactions: showTransactions,
                         onDelete: { requestDeleteCategory(id: income.categoryId, name: income.categoryName, isIncome: true) }
                     )
+                    .id(Self.categoryScrollID(income.categoryId))
                 }
             }
         } header: {
@@ -1256,6 +1295,101 @@ struct BudgetView: View {
     private var firstSelectableGroupId: String? {
         let visible = budgetStore.categoryGroups.filter { !$0.hidden }
         return visible.min { $0.sortOrder < $1.sortOrder }?.id
+    }
+
+    private func incomeCategoriesForTable(in budget: BudgetMonth) -> [IncomeCategory] {
+        Self.incomeCategoriesForSearch(
+            in: budget,
+            displayed: displayedIncomeCategories(in: budget),
+            revealedCategoryID: searchRevealedCategoryID,
+            revealedGroupID: searchRevealedGroupID
+        )
+    }
+
+    private func navigateToSearchTarget(
+        _ target: UniversalSearchBudgetTarget,
+        in budget: BudgetMonth,
+        using proxy: ScrollViewProxy
+    ) {
+        categoryFilter = .all
+        isReordering = false
+        let scrollID: String
+
+        switch target {
+        case .category(let id):
+            if let category = budget.allCategoryBudgets.first(where: { $0.categoryId == id }) {
+                searchRevealedCategoryID = id
+                searchRevealedGroupID = category.groupId
+                expandGroupForSearch(category.groupId)
+                scrollID = Self.categoryScrollID(id)
+            } else if budget.allIncomeCategories.contains(where: { $0.categoryId == id }) {
+                searchRevealedCategoryID = id
+                searchRevealedGroupID = Self.incomeGroupCollapseID
+                expandGroupForSearch(Self.incomeGroupCollapseID)
+                scrollID = Self.categoryScrollID(id)
+            } else {
+                universalSearchRouter.activeBudgetTarget = nil
+                return
+            }
+
+        case .group(let id):
+            searchRevealedCategoryID = nil
+            guard let group = budgetStore.categoryGroups.first(where: { $0.id == id }) else {
+                universalSearchRouter.activeBudgetTarget = nil
+                return
+            }
+            if group.isIncome {
+                searchRevealedGroupID = Self.incomeGroupCollapseID
+                expandGroupForSearch(Self.incomeGroupCollapseID)
+                scrollID = Self.groupScrollID(Self.incomeGroupCollapseID)
+            } else {
+                searchRevealedGroupID = id
+                expandGroupForSearch(id)
+                scrollID = Self.groupScrollID(id)
+            }
+        }
+
+        Task { @MainActor in
+            await Task.yield()
+            withAnimation {
+                proxy.scrollTo(scrollID, anchor: .center)
+            }
+            universalSearchRouter.activeBudgetTarget = nil
+        }
+    }
+
+    private func expandGroupForSearch(_ id: String) {
+        var groups = collapsedGroups
+        groups.remove(id)
+        collapsedGroupsStorage = groups.sorted().joined(separator: ",")
+    }
+
+    nonisolated static func categoryScrollID(_ id: String) -> String {
+        "budget.category.\(id)"
+    }
+
+    nonisolated static func groupScrollID(_ id: String) -> String {
+        "budget.group.\(id)"
+    }
+
+    /// A category search reveals only its selected hidden row; a group
+    /// search intentionally reveals every row in that group.
+    nonisolated static func incomeCategoriesForSearch(
+        in budget: BudgetMonth,
+        displayed: [IncomeCategory],
+        revealedCategoryID: String?,
+        revealedGroupID: String?
+    ) -> [IncomeCategory] {
+        if let revealedCategoryID,
+           let category = budget.allIncomeCategories.first(where: { $0.categoryId == revealedCategoryID }) {
+            return displayed.contains(where: { $0.categoryId == revealedCategoryID })
+                ? displayed
+                : displayed + [category]
+        }
+        if revealedGroupID == incomeGroupCollapseID {
+            return budget.allIncomeCategories
+        }
+        return displayed
     }
 
     private func displayedIncomeCategories(in budget: BudgetMonth) -> [IncomeCategory] {
@@ -1438,9 +1572,20 @@ struct BudgetView: View {
 
     var groupedCategories: [CategoryGroupSection] {
         guard let budget = budgetStore.currentBudgetMonth else { return [] }
-        let categories = budgetStore.showHiddenCategories
+        var categories = budgetStore.showHiddenCategories
             ? budget.allCategoryBudgets
             : budget.categoryBudgets
+        if let revealedGroupID = searchRevealedGroupID,
+           searchRevealedCategoryID == nil,
+           revealedGroupID != Self.incomeGroupCollapseID {
+            categories += budget.allCategoryBudgets.filter { $0.groupId == revealedGroupID }
+                .filter { category in !categories.contains(where: { $0.categoryId == category.categoryId }) }
+        }
+        if let revealedCategoryID = searchRevealedCategoryID,
+           let category = budget.allCategoryBudgets.first(where: { $0.categoryId == revealedCategoryID }),
+           !categories.contains(where: { $0.categoryId == revealedCategoryID }) {
+            categories.append(category)
+        }
         let byGroup = Dictionary(grouping: categories, by: { $0.groupId })
         var sections = byGroup
             .compactMap { groupId, items -> (Double, CategoryGroupSection)? in
@@ -1453,11 +1598,23 @@ struct BudgetView: View {
                 let base = isReordering || categoryFilter == .all
                     ? budgetStore.visibleCategoryBudgets(items, includeSpent: isReordering)
                     : items.filter(categoryFilter.includes)
-                let visible = base
+                var visible = base
                     .sorted { $0.categorySortOrder < $1.categorySortOrder }
+                let searchRows: [CategoryBudget] = if let revealedCategoryID = searchRevealedCategoryID {
+                    items.filter { $0.categoryId == revealedCategoryID }
+                } else if searchRevealedGroupID == groupId {
+                    items
+                } else {
+                    []
+                }
+                for row in searchRows where !visible.contains(where: { $0.categoryId == row.categoryId }) {
+                    visible.append(row)
+                }
+                visible.sort { $0.categorySortOrder < $1.categorySortOrder }
                 // A group whose rows are all hidden drops out entirely rather
-                // than leaving a header stranded over an empty card.
-                guard !visible.isEmpty else { return nil }
+                // than leaving a header stranded over an empty card, except
+                // when it is the direct destination of global search.
+                guard !visible.isEmpty || searchRevealedGroupID == groupId else { return nil }
                 return (
                     first.groupSortOrder,
                     CategoryGroupSection(
@@ -1482,8 +1639,8 @@ struct BudgetView: View {
         sections += budgetStore.categoryGroups
             .filter {
                 (isReordering || categoryFilter == .all) && !$0.isIncome
-                    && (budgetStore.showHiddenCategories || !$0.hidden)
-                    && $0.categories.isEmpty
+                    && (budgetStore.showHiddenCategories || !$0.hidden || $0.id == searchRevealedGroupID)
+                    && ($0.categories.isEmpty || $0.id == searchRevealedGroupID)
             }
             .map { group -> (Double, CategoryGroupSection) in
                 (
@@ -2697,6 +2854,7 @@ struct MonthPicker: View {
 #Preview {
     BudgetView()
         .environmentObject(BudgetStore.previewInstance())
+        .environmentObject(UniversalSearchRouter())
 }
 
 /// Where the group headers are relative to the top bar, so the bar's header can

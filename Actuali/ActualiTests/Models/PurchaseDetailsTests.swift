@@ -39,6 +39,13 @@ struct PurchaseDetailsTests {
         #expect(TransactionBulkEdit.notes(adding: "trip", to: notes) == "Gift #home #trip\n" + Self.taggedBlock + "\nBelow #after")
     }
 
+    @Test func searchTextExcludesPurchasePayloadButKeepsVisibleContext() {
+        let notes = "Gift\n" + Self.taggedBlock + "\nThank you"
+
+        #expect(UniversalSearchText.visibleNotes(notes) == "Gift\n🛒 #trip\nThank you")
+        #expect(UniversalSearchText.visibleNotes(nil) == nil)
+    }
+
     @Test(arguments: [
         "Plain", String(taggedBlock.dropLast()), taggedBlock + "\n" + taggedBlock,
         taggedBlock.replacingOccurrences(of: "🛒 ", with: ""),

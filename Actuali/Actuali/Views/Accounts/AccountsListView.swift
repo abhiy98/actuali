@@ -2204,6 +2204,7 @@ private struct AccountGroupsSheet: View {
 #Preview {
     AccountsListView()
         .environmentObject(BudgetStore.previewInstance())
+        .environmentObject(UniversalSearchRouter())
 }
 
 /// Close flow for one account (upstream `closeAccount`): a non-zero balance

@@ -5,6 +5,7 @@ struct TransactionSearchMatcherTests {
     private func makeTransaction(
         amount: Int,
         payeeName: String? = nil,
+        importedPayee: String? = nil,
         categoryName: String? = nil,
         notes: String? = nil
     ) -> Transaction {
@@ -13,17 +14,20 @@ struct TransactionSearchMatcherTests {
                     categoryId: nil, categoryName: categoryName,
                     notes: notes, cleared: false, reconciled: false,
                     transferId: nil, isParent: false, parentId: nil,
-                    tombstone: false, sortOrder: nil, importedPayee: nil)
+                    tombstone: false, sortOrder: nil, importedPayee: importedPayee)
     }
 
     // MARK: - Text matching (existing behavior)
 
-    @Test func matchesPayeeCategoryAndNotesCaseInsensitively() {
+    @Test func matchesPayeeImportedPayeeCategoryAndNotesCaseInsensitively() {
         let tx = makeTransaction(amount: -1000, payeeName: "Coles", categoryName: "Groceries", notes: "weekly shop")
         #expect(TransactionSearchMatcher("coles").matches(tx))
         #expect(TransactionSearchMatcher("GROC").matches(tx))
         #expect(TransactionSearchMatcher("weekly").matches(tx))
         #expect(!TransactionSearchMatcher("fuel").matches(tx))
+
+        let imported = makeTransaction(amount: -1000, importedPayee: "COSTCO WHOLESALE #123")
+        #expect(TransactionSearchMatcher("costco").matches(imported))
     }
 
     @Test(arguments: [("Gift", true), ("#trip", true), ("orders", false), ("minor", false)])

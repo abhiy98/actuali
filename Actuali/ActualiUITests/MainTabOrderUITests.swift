@@ -18,4 +18,64 @@ final class MainTabOrderUITests: XCTestCase {
         XCTAssertLessThan(budgetTab.frame.minX, accountsTab.frame.minX,
                           "Budget tab should appear before Accounts in the tab bar")
     }
+
+    @MainActor
+    func testSearchTabIsPinnedAfterMoreAndOpensUniversalSearch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let moreTab = app.tabBars.buttons["More"]
+        let searchTab = app.buttons["universalSearch.tab"]
+        XCTAssertTrue(moreTab.waitForExistence(timeout: 10), "More tab not found")
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search tab not found")
+        XCTAssertGreaterThan(searchTab.frame.minX, moreTab.frame.minX)
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
+            XCTAssertGreaterThan(
+                searchTab.frame.minX,
+                moreTab.frame.maxX,
+                "On iOS 26 and later, Search should sit in its own circular control beside More"
+            )
+        }
+
+        searchTab.tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5),
+                      "Selecting the Search tab should activate the native search field")
+        let results = app.descendants(matching: .any).matching(
+            identifier: "universalSearch.results"
+        ).firstMatch
+        XCTAssertTrue(results.waitForExistence(timeout: 5), "Universal Search did not open")
+
+        let doneButton = app.navigationBars["Universal Search"].buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "Search Done button not found")
+        doneButton.tap()
+        XCTAssertTrue(app.buttons["Connection & Data"].waitForExistence(timeout: 5))
+    }
+    @MainActor
+    func testSearchFieldDoesNotAppearWhenScrollingBudget() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData"]
+        app.launch()
+
+        let budgetTab = app.tabBars.buttons["Budget"]
+        XCTAssertTrue(budgetTab.waitForExistence(timeout: 10))
+        budgetTab.tap()
+
+        let searchField = app.searchFields.firstMatch
+        XCTAssertFalse(searchField.exists, "Universal Search must not appear on the Budget tab")
+        app.swipeUp()
+        XCTAssertFalse(
+            searchField.exists,
+            "Scrolling Budget must not surface the universal search field"
+        )
+
+        let searchTab = app.buttons["universalSearch.tab"]
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 10))
+        searchTab.tap()
+        XCTAssertTrue(
+            searchField.waitForExistence(timeout: 5),
+            "The search field should still appear after selecting the dedicated Search tab"
+        )
+    }
+
 }

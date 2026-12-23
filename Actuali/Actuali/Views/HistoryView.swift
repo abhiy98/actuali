@@ -4,6 +4,11 @@ struct HistoryView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @StateObject private var historyStore = HistoryStore.shared
     @State private var selectedAction: HistoryAction?
+    let selectedActionID: String?
+
+    init(selectedActionID: String? = nil) {
+        self.selectedActionID = selectedActionID
+    }
 
     var body: some View {
         List {
@@ -74,7 +79,13 @@ struct HistoryView: View {
         // Full-width rows, not cards: no root side margin.
         .contentMargins(.horizontal, 0, for: .scrollContent)
         .navigationTitle(String(localized: "History"))
-        .task(id: budgetStore.currentBudgetId) { load() }
+        .task(id: budgetStore.currentBudgetId) {
+            load()
+            if let selectedActionID,
+               let action = historyStore.actions.first(where: { $0.id == selectedActionID }) {
+                selectedAction = action
+            }
+        }
         .refreshable { load() }
         .sheet(item: $selectedAction) { action in
             HistoryUndoReviewView(

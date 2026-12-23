@@ -52,6 +52,39 @@ struct BudgetViewTests {
         #expect(rows.map(\.categoryId) == ["salary", "old"])
     }
 
+    @Test func searchForCategoryRevealsOnlyTheSelectedIncomeCategory() {
+        let month = incomeMonth()
+        let displayed = BudgetView.displayedIncomeCategories(in: month, showHidden: false, hideIncomeGroup: false)
+
+        let hiddenCategoryRows = BudgetView.incomeCategoriesForSearch(
+            in: month,
+            displayed: displayed,
+            revealedCategoryID: "old",
+            revealedGroupID: BudgetView.incomeGroupCollapseID
+        )
+        #expect(hiddenCategoryRows.map(\.categoryId) == ["salary", "old"])
+
+        let visibleCategoryRows = BudgetView.incomeCategoriesForSearch(
+            in: month,
+            displayed: displayed,
+            revealedCategoryID: "salary",
+            revealedGroupID: BudgetView.incomeGroupCollapseID
+        )
+        #expect(visibleCategoryRows.map(\.categoryId) == ["salary"])
+    }
+
+    @Test func searchForIncomeGroupRevealsAllIncomeCategories() {
+        let month = incomeMonth()
+        let displayed = BudgetView.displayedIncomeCategories(in: month, showHidden: false, hideIncomeGroup: false)
+        let rows = BudgetView.incomeCategoriesForSearch(
+            in: month,
+            displayed: displayed,
+            revealedCategoryID: nil,
+            revealedGroupID: BudgetView.incomeGroupCollapseID
+        )
+        #expect(rows.map(\.categoryId) == ["salary", "old"])
+    }
+
     @Test func hidingTheIncomeGroupRemovesEveryIncomeRow() {
         #expect(BudgetView.displayedIncomeCategories(in: incomeMonth(), showHidden: false, hideIncomeGroup: true).isEmpty)
         #expect(BudgetView.displayedIncomeCategories(in: incomeMonth(), showHidden: true, hideIncomeGroup: true).isEmpty)

@@ -1111,6 +1111,7 @@ final class BudgetDatabase: Sendable {
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
+        payeeId: String? = nil,
         statusFilter: TransactionStatusFilter = .all,
         runningBalanceStartingAt: Int? = nil,
         creditCardCycle: (start: DayDate, end: DayDate)? = nil
@@ -1199,6 +1200,13 @@ final class BudgetDatabase: Sendable {
                 arguments.append(accountId)
             }
 
+            if let payeeId {
+                // Match the resolved payee, including the agreed child payee displayed on split parents.
+                sql += " AND (p.id = ? OR cp.id = ?)"
+                arguments.append(payeeId)
+                arguments.append(payeeId)
+            }
+
             if let accountIds {
                 guard !accountIds.isEmpty else { return [] }
                 let placeholders = Array(repeating: "?", count: accountIds.count).joined(separator: ", ")
@@ -1245,49 +1253,13 @@ final class BudgetDatabase: Sendable {
                 sql += " AND (t.reconciled = 0 OR t.reconciled IS NULL)"
             }
 
-            if let search {
-                let matcher = TransactionSearchMatcher(search)
-                if !matcher.text.isEmpty {
-                    let escaped = matcher.text
-                        .replacingOccurrences(of: "\\", with: "\\\\")
-                        .replacingOccurrences(of: "%", with: "\\%")
-                        .replacingOccurrences(of: "_", with: "\\_")
-                    let pattern = "%\(escaped)%"
-                    var clauses = [
-                        "\(payeeNameSQL) LIKE ? ESCAPE '\\'",
-                        "c.name LIKE ? ESCAPE '\\'",
-                        "\(Self.visibleNotesSQL("t.notes")) LIKE ? ESCAPE '\\'",
-                    ]
-
-                    arguments.append(contentsOf: [pattern, pattern, pattern])
-                    // ponytail: Keep split-child matching in SQL so pagination still
-                    // spans full history; the correlated EXISTS only probes children
-                    // belonging to the current parent row.
-                    clauses.append("""
-                        EXISTS (
-                            SELECT 1
-                            FROM transactions child
-                            LEFT JOIN payee_mapping cpm ON cpm.id = child.description
-                            LEFT JOIN payees cpay ON cpay.id = cpm.targetId
-                            LEFT JOIN accounts child_account ON child_account.id = cpay.transfer_acct
-                                AND (child_account.tombstone = 0 OR child_account.tombstone IS NULL)
-                            WHERE child.parent_id = t.id
-                              AND (child.tombstone = 0 OR child.tombstone IS NULL)
-                              AND (
-                                  COALESCE(child_account.name, cpay.name) LIKE ? ESCAPE '\\'
-                                  OR \(Self.visibleNotesSQL("child.notes")) LIKE ? ESCAPE '\\'
-                              )
-                        )
-                    """)
-
-                    arguments.append(contentsOf: [pattern, pattern])
-                    if let range = matcher.amountCentsRange {
-                        clauses.append("ABS(t.amount) BETWEEN ? AND ?")
-                        arguments.append(range.lowerBound)
-                        arguments.append(range.upperBound)
-                    }
-                    sql += " AND (" + clauses.joined(separator: " OR ") + ")"
-                }
+            if let search,
+               let filter = Self.transactionSearchFilter(
+                   TransactionSearchMatcher(search),
+                   payeeNameSQL: payeeNameSQL
+               ) {
+                sql += " AND \(filter.sql)"
+                arguments.append(contentsOf: filter.arguments)
             }
 
             sql += " ORDER BY t.date DESC, t.sort_order DESC LIMIT ? OFFSET ?"
@@ -1308,6 +1280,292 @@ final class BudgetDatabase: Sendable {
                 }
             }
             return mapped
+        }
+    }
+
+    /// Shared by the paged transaction search and total count so their matches cannot drift.
+    private static func transactionSearchFilter(
+        _ matcher: TransactionSearchMatcher,
+        payeeNameSQL: String
+    ) -> (sql: String, arguments: [(any DatabaseValueConvertible)?])? {
+        guard !matcher.text.isEmpty else { return nil }
+        let escaped = matcher.text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        let pattern = "%\(escaped)%"
+        var clauses = [
+            "\(payeeNameSQL) LIKE ? ESCAPE '\\'",
+            "COALESCE(t.imported_description, '') LIKE ? ESCAPE '\\'",
+            "c.name LIKE ? ESCAPE '\\'",
+            "\(Self.visibleNotesSQL("t.notes")) LIKE ? ESCAPE '\\'",
+        ]
+        var arguments: [(any DatabaseValueConvertible)?] = [pattern, pattern, pattern, pattern]
+        // ponytail: Keep split-child matching in SQL so pagination covers full history without loading transactions into memory.
+        clauses.append("""
+            EXISTS (
+                SELECT 1
+                FROM transactions child
+                LEFT JOIN payee_mapping cpm ON cpm.id = child.description
+                LEFT JOIN payees cpay ON cpay.id = cpm.targetId
+                LEFT JOIN accounts child_account ON child_account.id = cpay.transfer_acct
+                    AND (child_account.tombstone = 0 OR child_account.tombstone IS NULL)
+                WHERE child.parent_id = t.id
+                  AND (child.tombstone = 0 OR child.tombstone IS NULL)
+                  AND (
+                      COALESCE(child_account.name, cpay.name) LIKE ? ESCAPE '\\'
+                      OR COALESCE(child.imported_description, '') LIKE ? ESCAPE '\\'
+                      OR \(Self.visibleNotesSQL("child.notes")) LIKE ? ESCAPE '\\'
+                  )
+            )
+        """)
+        arguments.append(contentsOf: [pattern, pattern, pattern])
+        if let range = matcher.amountCentsRange {
+            clauses.append("ABS(t.amount) BETWEEN ? AND ?")
+            arguments.append(range.lowerBound)
+            arguments.append(range.upperBound)
+        }
+        return ("(" + clauses.joined(separator: " OR ") + ")", arguments)
+    }
+
+    /// Search the four phase-one global result types. Entity rows are mapped
+    /// to Sendable projections inside the GRDB read closure; transaction
+    /// matching reuses the existing SQL-backed TransactionSearchMatcher path.
+    func universalSearch(
+        _ query: String,
+        limit: Int = 4,
+        includeTransactions: Bool = true,
+        resultKind: UniversalSearchResultKind? = nil
+    ) async throws -> UniversalSearchResults {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return .empty }
+
+        let escaped = text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        let pattern = "%\(escaped)%"
+
+        var results = try await dbQueue.read { db -> UniversalSearchResults in
+            let accountCount: Int
+            let accounts: [UniversalSearchAccountHit]
+            if resultKind == nil || resultKind == .accounts {
+                accountCount = try Int.fetchOne(db, sql: """
+                    SELECT COUNT(*) FROM accounts
+                    WHERE (tombstone = 0 OR tombstone IS NULL)
+                      AND COALESCE(name, '') LIKE ? ESCAPE '\\'
+                    """, arguments: [pattern]) ?? 0
+                let accountRows = try Row.fetchAll(db, sql: """
+                    SELECT a.id, COALESCE(a.name, 'Unknown') AS name,
+                           COALESCE(a.closed, 0) AS closed,
+                           COALESCE(b.balance, 0) AS balance
+                    FROM accounts a
+                    LEFT JOIN (
+                        SELECT t.acct, COALESCE(SUM(t.amount), 0) AS balance
+                        FROM transactions t
+                        LEFT JOIN transactions parent ON parent.id = t.parent_id
+                        WHERE t.acct IS NOT NULL
+                          AND t.date IS NOT NULL
+                          AND (t.tombstone = 0 OR t.tombstone IS NULL)
+                          AND \(Self.aliveChildPredicate(parent: "parent"))
+                          AND (t.isParent = 0 OR t.isParent IS NULL)
+                          AND t.acct IN (
+                              SELECT matching.id FROM accounts matching
+                              WHERE (matching.tombstone = 0 OR matching.tombstone IS NULL)
+                                AND COALESCE(matching.name, '') LIKE ? ESCAPE '\\'
+                          )
+                        GROUP BY t.acct
+                    ) b ON b.acct = a.id
+                    WHERE (a.tombstone = 0 OR a.tombstone IS NULL)
+                      AND COALESCE(a.name, '') LIKE ? ESCAPE '\\'
+                    ORDER BY a.sort_order ASC, a.name COLLATE NOCASE ASC
+                    LIMIT ?
+                    """, arguments: [pattern, pattern, limit])
+                accounts = accountRows.map { row in
+                    UniversalSearchAccountHit(
+                        id: row["id"],
+                        name: row["name"] ?? "Unknown",
+                        balance: row["balance"] ?? 0,
+                        closed: row["closed"] == 1
+                    )
+                }
+
+            } else {
+                accountCount = 0
+                accounts = []
+            }
+
+            let categoryCount: Int
+            let categories: [UniversalSearchCategoryHit]
+            let categoryGroupCount: Int
+            let groups: [UniversalSearchCategoryGroupHit]
+            if resultKind == nil || resultKind == .categories {
+                categoryCount = try Int.fetchOne(db, sql: """
+                    SELECT COUNT(*)
+                    FROM categories c
+                    JOIN category_groups g ON g.id = c.cat_group
+                    WHERE (c.tombstone = 0 OR c.tombstone IS NULL)
+                      AND (g.tombstone = 0 OR g.tombstone IS NULL)
+                      AND COALESCE(c.name, '') LIKE ? ESCAPE '\\'
+                    """, arguments: [pattern]) ?? 0
+                let categoryRows = try Row.fetchAll(db, sql: """
+                    SELECT c.id, COALESCE(c.name, 'Unknown') AS name,
+                           c.cat_group AS group_id,
+                           COALESCE(g.name, 'Unknown') AS group_name,
+                           COALESCE(c.hidden, 0) AS hidden,
+                           COALESCE(g.hidden, 0) AS group_hidden
+                    FROM categories c
+                    JOIN category_groups g ON g.id = c.cat_group
+                    WHERE (c.tombstone = 0 OR c.tombstone IS NULL)
+                      AND (g.tombstone = 0 OR g.tombstone IS NULL)
+                      AND COALESCE(c.name, '') LIKE ? ESCAPE '\\'
+                    ORDER BY g.sort_order ASC, c.sort_order ASC, c.name COLLATE NOCASE ASC
+                    LIMIT ?
+                    """, arguments: [pattern, limit])
+                categories = categoryRows.map { row in
+                    UniversalSearchCategoryHit(
+                        id: row["id"],
+                        name: row["name"] ?? "Unknown",
+                        groupId: row["group_id"] ?? "",
+                        groupName: row["group_name"] ?? "Unknown",
+                        hidden: row["hidden"] == 1,
+                        groupHidden: row["group_hidden"] == 1
+                    )
+                }
+
+                categoryGroupCount = try Int.fetchOne(db, sql: """
+                    SELECT COUNT(*) FROM category_groups
+                    WHERE (tombstone = 0 OR tombstone IS NULL)
+                      AND COALESCE(name, '') LIKE ? ESCAPE '\\'
+                    """, arguments: [pattern]) ?? 0
+                let groupRows = try Row.fetchAll(db, sql: """
+                    SELECT id, COALESCE(name, 'Unknown') AS name,
+                           COALESCE(hidden, 0) AS hidden
+                    FROM category_groups
+                    WHERE (tombstone = 0 OR tombstone IS NULL)
+                      AND COALESCE(name, '') LIKE ? ESCAPE '\\'
+                    ORDER BY sort_order ASC, name COLLATE NOCASE ASC
+                    LIMIT ?
+                    """, arguments: [pattern, limit])
+                groups = groupRows.map { row in
+                    UniversalSearchCategoryGroupHit(
+                        id: row["id"],
+                        name: row["name"] ?? "Unknown",
+                        hidden: row["hidden"] == 1
+                    )
+                }
+
+            } else {
+                categoryCount = 0
+                categories = []
+                categoryGroupCount = 0
+                groups = []
+            }
+
+            let payeeCount: Int
+            let payees: [UniversalSearchPayeeHit]
+            if resultKind == nil || resultKind == .payees {
+                payeeCount = try Int.fetchOne(db, sql: """
+                    SELECT COUNT(*)
+                    FROM payees p
+                    LEFT JOIN accounts a ON a.id = p.transfer_acct
+                        AND (a.tombstone = 0 OR a.tombstone IS NULL)
+                    WHERE (p.tombstone = 0 OR p.tombstone IS NULL)
+                      AND COALESCE(NULLIF(a.name, ''), p.name, '') LIKE ? ESCAPE '\\'
+                    """, arguments: [pattern]) ?? 0
+                let payeeRows = try Row.fetchAll(db, sql: """
+                    SELECT p.id,
+                           COALESCE(NULLIF(a.name, ''), p.name, 'Unknown') AS name,
+                           CASE WHEN p.transfer_acct IS NULL THEN 0 ELSE 1 END AS is_transfer
+                    FROM payees p
+                    LEFT JOIN accounts a ON a.id = p.transfer_acct
+                        AND (a.tombstone = 0 OR a.tombstone IS NULL)
+                    WHERE (p.tombstone = 0 OR p.tombstone IS NULL)
+                      AND COALESCE(NULLIF(a.name, ''), p.name, '') LIKE ? ESCAPE '\\'
+                    ORDER BY name COLLATE NOCASE ASC, p.id ASC
+                    LIMIT ?
+                    """, arguments: [pattern, limit])
+                payees = payeeRows.map { row in
+                    UniversalSearchPayeeHit(
+                        id: row["id"],
+                        name: row["name"] ?? "Unknown",
+                        isTransfer: row["is_transfer"] == 1
+                    )
+                }
+
+            } else {
+                payeeCount = 0
+                payees = []
+            }
+
+            return UniversalSearchResults(
+                accounts: accounts,
+                accountCount: accountCount,
+                categories: categories,
+                categoryCount: categoryCount,
+                categoryGroups: groups,
+                categoryGroupCount: categoryGroupCount,
+                payees: payees,
+                payeeCount: payeeCount
+            )
+        }
+
+        guard includeTransactions, resultKind == nil else { return results }
+        let transactions = try await fetchTransactions(limit: limit, search: text)
+        results.transactions = transactions.map {
+            UniversalSearchTransactionHit(
+                id: $0.id,
+                accountId: $0.accountId,
+                date: $0.date,
+                amount: $0.amount,
+                payeeName: $0.payeeName,
+                importedPayee: $0.importedPayee,
+                categoryName: $0.categoryName
+            )
+        }
+        results.transactionCount = try await countTransactions(matching: text)
+        return results
+    }
+
+    /// Count the same live, collapsed transaction rows returned by the
+    /// transaction search query. Kept in SQL so a "Show all" count does not
+    /// require loading the matching transaction history into memory.
+    private func countTransactions(matching query: String) async throws -> Int {
+        try await dbQueue.read { db in
+            guard let filter = Self.transactionSearchFilter(
+                TransactionSearchMatcher(query),
+                payeeNameSQL: "COALESCE(pa.name, p.name, cpa.name, cp.name)"
+            ) else { return 0 }
+
+            return try Int.fetchOne(db, sql: """
+                SELECT COUNT(*)
+                FROM transactions t
+                LEFT JOIN payee_mapping pm ON pm.id = t.description
+                LEFT JOIN payees p ON p.id = pm.targetId
+                LEFT JOIN accounts pa ON pa.id = p.transfer_acct
+                    AND (pa.tombstone = 0 OR pa.tombstone IS NULL)
+                LEFT JOIN (
+                    SELECT ct.parent_id AS parent_id,
+                           CASE WHEN COUNT(DISTINCT ct.description) = 1
+                                THEN MIN(ct.description) END AS payee
+                    FROM transactions ct
+                    WHERE ct.isChild = 1
+                      AND (ct.tombstone = 0 OR ct.tombstone IS NULL)
+                      AND ct.description IS NOT NULL
+                    GROUP BY ct.parent_id
+                ) child_payee ON t.isParent = 1 AND child_payee.parent_id = t.id
+                LEFT JOIN payee_mapping cpm ON cpm.id = child_payee.payee
+                LEFT JOIN payees cp ON cp.id = cpm.targetId
+                LEFT JOIN accounts cpa ON cpa.id = cp.transfer_acct
+                    AND (cpa.tombstone = 0 OR cpa.tombstone IS NULL)
+                LEFT JOIN category_mapping cm ON cm.id = t.category
+                LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, t.category)
+                WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
+                  AND (t.isChild = 0 OR t.isChild IS NULL)
+                  AND t.date IS NOT NULL
+                  AND t.acct IS NOT NULL
+                  AND \(filter.sql)
+                """, arguments: StatementArguments(filter.arguments)) ?? 0
         }
     }
 

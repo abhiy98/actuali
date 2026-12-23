@@ -3,6 +3,18 @@ import XCTest
 /// End-to-end coverage for the Accounts search: activation, filtering, clear,
 /// no-results handling, and cancellation on both native and fallback search UI.
 final class AccountsSearchUITests: XCTestCase {
+
+    @MainActor
+    private func openUniversalSearch(in app: XCUIApplication) -> XCUIElement {
+        let searchTab = app.buttons["universalSearch.tab"]
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search tab not found")
+        searchTab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Search field not found")
+        field.tap()
+        return field
+    }
+
     @MainActor
     func testSearchTemporarilyExpandsCollapsedSection() {
         let app = XCUIApplication()
@@ -127,4 +139,127 @@ final class AccountsSearchUITests: XCTestCase {
                       "reopening search must focus the field again")
         cancelSearch(in: app, customButtonIdentifier: "accounts.search")
     }
+    @MainActor
+    func testUniversalSearchFindsAccountAndRemembersSelectedQuery() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData"]
+        app.launch()
+        app.tabBars.buttons["Budget"].tap()
+        let searchField = openUniversalSearch(in: app)
+        searchField.typeText("Chase Checking")
+
+        let accountResult = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Chase Checking")
+        ).firstMatch
+        XCTAssertTrue(accountResult.waitForExistence(timeout: 10))
+        accountResult.tap()
+
+        let backToSearch = app.navigationBars.buttons["Universal Search"]
+        XCTAssertTrue(backToSearch.waitForExistence(timeout: 10))
+        backToSearch.tap()
+        app.navigationBars.buttons["Done"].tap()
+
+        let reopenedSearchField = openUniversalSearch(in: app)
+        XCTAssertTrue(reopenedSearchField.exists)
+        XCTAssertTrue(app.buttons["universalSearch.recent.Chase Checking"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testUniversalSearchJumpsToBudgetCategoryAndGroup() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData"]
+        app.launch()
+        app.tabBars.buttons["Budget"].tap()
+        let searchField = openUniversalSearch(in: app)
+        searchField.typeText("Pharmacy")
+
+        let categoryResult = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH 'universalSearch.category.' AND label CONTAINS[c] %@",
+                "Pharmacy"
+            )
+        ).firstMatch
+        XCTAssertTrue(categoryResult.waitForExistence(timeout: 10))
+        categoryResult.tap()
+        XCTAssertTrue(
+            app.staticTexts["Pharmacy"].waitForExistence(timeout: 10),
+            "selecting a category should dismiss search and reveal its row in Budget"
+        )
+
+        let groupSearchField = openUniversalSearch(in: app)
+        groupSearchField.typeText("Health & Wellness")
+
+        let groupResult = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH 'universalSearch.categoryGroup.' AND label CONTAINS[c] %@",
+                "Health & Wellness"
+            )
+        ).firstMatch
+        XCTAssertTrue(groupResult.waitForExistence(timeout: 10))
+        groupResult.tap()
+        XCTAssertTrue(
+            app.staticTexts["Health & Wellness"].waitForExistence(timeout: 10),
+            "selecting a group should reveal its Budget header"
+        )
+    }
+
+    @MainActor
+    func testUniversalSearchFindsSettingsAndTagRecords() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData"]
+        app.launch()
+        app.tabBars.buttons["Budget"].tap()
+        let searchField = openUniversalSearch(in: app)
+        searchField.typeText("Use Calculator Numpad")
+
+        let settingResult = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Use Calculator Numpad")
+        ).firstMatch
+        XCTAssertTrue(settingResult.waitForExistence(timeout: 10))
+        settingResult.tap()
+        XCTAssertTrue(
+            app.switches["Use Calculator Numpad"].waitForExistence(timeout: 10),
+            "a nested setting result should open its owning settings screen"
+        )
+
+        app.navigationBars.buttons["Universal Search"].tap()
+        app.navigationBars.buttons["Done"].tap()
+        let tagSearchField = openUniversalSearch(in: app)
+        tagSearchField.typeText("vacation")
+
+        let tagResult = app.buttons["universalSearch.tag.demo-tag-vacation"]
+        XCTAssertTrue(tagResult.waitForExistence(timeout: 10))
+        tagResult.tap()
+        XCTAssertTrue(
+            app.navigationBars["#vacation"].waitForExistence(timeout: 10),
+            "a matching tag should open its transaction list"
+        )
+    }
+
+    @MainActor
+    func testUniversalSearchFindsBudgetDisplayOptionsAndScrollsToSetting() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData"]
+        app.launch()
+
+        let searchField = openUniversalSearch(in: app)
+        searchField.typeText("Hide Spent Categories")
+
+        let result = app.buttons[
+            "universalSearch.budgetDisplayOption.budgetView.hideZeroBudgetCategories"
+        ]
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "Display Options settings should be searchable")
+        result.tap()
+
+        XCTAssertTrue(
+            app.navigationBars["Display Options"].waitForExistence(timeout: 10),
+            "Selecting a Display Options result should open the Budget options sheet"
+        )
+        let hideSpent = app.descendants(matching: .any)["budgetView.hideZeroBudgetCategories"]
+        XCTAssertTrue(hideSpent.waitForExistence(timeout: 5))
+        XCTAssertTrue(hideSpent.isHittable, "Search should scroll the selected option into view")
+        app.buttons["budgetView.done"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Budget"].waitForExistence(timeout: 5))
+    }
+
 }

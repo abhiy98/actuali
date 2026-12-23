@@ -5714,6 +5714,7 @@ final class BudgetStore: ObservableObject {
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
+        payeeId: String? = nil,
         statusFilter: TransactionStatusFilter = .all,
         runningBalanceStartingAt: Int? = nil
     ) async -> [Transaction] {
@@ -5722,7 +5723,7 @@ final class BudgetStore: ObservableObject {
                 accountId: accountId, accountIds: accountIds,
                 startDate: startDate, endDate: endDate,
                 limit: limit, offset: offset, search: search,
-                statusFilter: statusFilter,
+                payeeId: payeeId, statusFilter: statusFilter,
                 runningBalanceStartingAt: runningBalanceStartingAt
             ) ?? []
         } catch is CancellationError {
@@ -5732,6 +5733,32 @@ final class BudgetStore: ObservableObject {
         } catch {
             self.error = error.localizedDescription
             return []
+        }
+    }
+
+    /// Global search reads matching entities from SQLite rather than scanning the store's display caches.
+    func universalSearch(
+        _ query: String,
+        limit: Int = 4,
+        includeTransactions: Bool = true,
+        resultKind: UniversalSearchResultKind? = nil
+    ) async -> UniversalSearchResults {
+        guard let database else { return .empty }
+        do {
+            let results = try await database.universalSearch(
+                query,
+                limit: limit,
+                includeTransactions: includeTransactions,
+                resultKind: resultKind
+            )
+            // A budget switch can happen while the database read is in flight.
+            guard database === self.database else { return .empty }
+            return results
+        } catch is CancellationError {
+            return .empty
+        } catch {
+            self.error = error.localizedDescription
+            return .empty
         }
     }
 
