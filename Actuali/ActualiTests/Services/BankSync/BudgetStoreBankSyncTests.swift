@@ -1760,30 +1760,31 @@ struct BudgetStoreBankSyncTests {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let store = try await makeStore(database: database, responseBody: oneDownload())
+        let accountId = Self.accountId
 
         // An unset preference matches Actual's default; a change from Actual
         // arrives in this same synced row.
-        #expect(try await store.bankSyncImportNotesEnabled(for: Self.accountId))
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId))
         try await database.dbQueueForTesting.write { db in
             try db.execute(
                 sql: "INSERT OR REPLACE INTO preferences (id, value) VALUES (?, 'false')",
-                arguments: ["sync-import-notes-\(Self.accountId)"]
+                arguments: ["sync-import-notes-\(accountId)"]
             )
         }
-        #expect(try await store.bankSyncImportNotesEnabled(for: Self.accountId) == false)
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId) == false)
 
         // Changing it in Actuali writes that same key through the CRDT sync path.
-        try await store.setBankSyncImportNotesEnabled(true, for: Self.accountId)
-        #expect(try await store.bankSyncImportNotesEnabled(for: Self.accountId))
+        try await store.setBankSyncImportNotesEnabled(true, for: accountId)
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId))
         #expect(try row(
             path: url,
-            sql: "SELECT value FROM preferences WHERE id = 'sync-import-notes-\(Self.accountId)'"
+            sql: "SELECT value FROM preferences WHERE id = 'sync-import-notes-\(accountId)'"
         )?["value"] as String? == "true")
         #expect(try row(
             path: url,
             sql: """
             SELECT COUNT(*) AS count FROM messages_crdt
-            WHERE dataset = 'preferences' AND row = 'sync-import-notes-\(Self.accountId)'
+            WHERE dataset = 'preferences' AND row = 'sync-import-notes-\(accountId)'
             """
         )?["count"] as Int? == 1)
     }
