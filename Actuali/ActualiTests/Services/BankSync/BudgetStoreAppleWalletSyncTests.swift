@@ -761,10 +761,11 @@ struct BudgetStoreAppleWalletSyncTests {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard())
+        let accountId = Self.accountId
         try await database.dbQueueForTesting.write { db in
             try db.execute(
                 sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
-                arguments: ["sync-import-notes-\(Self.accountId)"]
+                arguments: ["sync-import-notes-\(accountId)"]
             )
         }
 
