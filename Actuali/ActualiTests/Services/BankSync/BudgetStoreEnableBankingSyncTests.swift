@@ -191,10 +191,11 @@ struct BudgetStoreEnableBankingSyncTests {
     @Test func disabledTransactionNotesPreferenceIsHonoredForEnableBanking() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
+        let accountId = Self.ebAccountId
         try await database.dbQueueForTesting.write { db in
             try db.execute(
                 sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
-                arguments: ["sync-import-notes-\(Self.ebAccountId)"]
+                arguments: ["sync-import-notes-\(accountId)"]
             )
         }
         let body = """
