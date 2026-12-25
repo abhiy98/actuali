@@ -5,8 +5,39 @@ import XCTest
 final class AccountsSearchUITests: XCTestCase {
 
     @MainActor
+    private func universalSearchTab(in app: XCUIApplication) -> XCUIElement {
+        // Tab(role: .search) is system-owned tab-bar chrome. Its identifier on
+        // the SwiftUI Tab declaration is not consistently exposed to XCTest.
+        let searchTab = app.tabBars.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Search")
+        ).firstMatch
+        if searchTab.exists {
+            return searchTab
+        }
+        let identifiedTab = app.buttons["universalSearch.tab"]
+        if identifiedTab.exists {
+            return identifiedTab
+        }
+        return app.buttons["Search"]
+    }
+
+    @MainActor
+    private func dismissUniversalSearch(in app: XCUIApplication) {
+        // The native search-tab activation UI can replace the navigation bar,
+        // so prefer the system Close control and only fall back to app Done.
+        let closeButton = app.buttons["Close"]
+        if closeButton.waitForExistence(timeout: 2) {
+            closeButton.tap()
+            return
+        }
+        let doneButton = app.buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "Search close control not found")
+        doneButton.tap()
+    }
+
+    @MainActor
     private func openUniversalSearch(in app: XCUIApplication) -> XCUIElement {
-        let searchTab = app.buttons["universalSearch.tab"]
+        let searchTab = universalSearchTab(in: app)
         XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search tab not found")
         searchTab.tap()
         let field = app.searchFields.firstMatch
@@ -157,7 +188,7 @@ final class AccountsSearchUITests: XCTestCase {
         let backToSearch = app.navigationBars.buttons["Universal Search"]
         XCTAssertTrue(backToSearch.waitForExistence(timeout: 10))
         backToSearch.tap()
-        app.navigationBars.buttons["Done"].tap()
+        dismissUniversalSearch(in: app)
 
         let reopenedSearchField = openUniversalSearch(in: app)
         XCTAssertTrue(reopenedSearchField.exists)
@@ -212,18 +243,18 @@ final class AccountsSearchUITests: XCTestCase {
         let searchField = openUniversalSearch(in: app)
         searchField.typeText("Use Calculator Numpad")
 
-        let settingResult = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Use Calculator Numpad")
-        ).firstMatch
+        let settingResult = app.buttons[
+            "universalSearch.setting.Transactions & Automation:Use Calculator Numpad"
+        ]
         XCTAssertTrue(settingResult.waitForExistence(timeout: 10))
         settingResult.tap()
         XCTAssertTrue(
-            app.switches["Use Calculator Numpad"].waitForExistence(timeout: 10),
+            app.switches["transactionAutomation.useCalculatorKeypad"].waitForExistence(timeout: 10),
             "a nested setting result should open its owning settings screen"
         )
 
         app.navigationBars.buttons["Universal Search"].tap()
-        app.navigationBars.buttons["Done"].tap()
+        dismissUniversalSearch(in: app)
         let tagSearchField = openUniversalSearch(in: app)
         tagSearchField.typeText("vacation")
 

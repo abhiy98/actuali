@@ -72,7 +72,12 @@ struct MainTabView: View {
             }
         }
         .onChange(of: selectedTab) { oldTab, _ in
-            if oldTab != Self.searchTab {
+            if oldTab == Self.searchTab {
+                // Native search-tab dismissal doesn't call the custom Done
+                // action, so clear the query when the system returns to the
+                // previously selected tab.
+                universalSearchQuery = ""
+            } else {
                 previousSelectedTab = oldTab
             }
         }
@@ -85,21 +90,17 @@ struct MainTabView: View {
             universalSearchRouter.pendingTab = nil
         }
         .onChange(of: universalSearchRouter.pendingBudgetTarget) { _, target in
-            guard let target else { return }
-            selectedTab = 1
-            Task { @MainActor in
-                await Task.yield()
-                universalSearchRouter.activeBudgetTarget = target
-                universalSearchRouter.pendingBudgetTarget = nil
+            if target != nil {
+                // BudgetView consumes the request after it is mounted. Do not
+                // clear it here: tab selection and destination mounting are
+                // not guaranteed to complete within one Task.yield().
+                selectedTab = 1
             }
         }
         .onChange(of: universalSearchRouter.pendingBudgetDisplayTarget) { _, target in
-            guard let target else { return }
-            selectedTab = 1
-            Task { @MainActor in
-                await Task.yield()
-                universalSearchRouter.activeBudgetDisplayTarget = target
-                universalSearchRouter.pendingBudgetDisplayTarget = nil
+            if target != nil {
+                // Keep the request pending until BudgetView handles it.
+                selectedTab = 1
             }
         }
         // One sheet for every way in: the Quick Add button, the Home Screen

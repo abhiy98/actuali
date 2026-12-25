@@ -15,9 +15,7 @@ enum UniversalSearchBudgetDisplayTarget: Equatable {
 final class UniversalSearchRouter: ObservableObject {
     @Published var pendingTab: Int?
     @Published var pendingBudgetTarget: UniversalSearchBudgetTarget?
-    @Published var activeBudgetTarget: UniversalSearchBudgetTarget?
     @Published var pendingBudgetDisplayTarget: UniversalSearchBudgetDisplayTarget?
-    @Published var activeBudgetDisplayTarget: UniversalSearchBudgetDisplayTarget?
 
     func navigateToTab(_ tab: Int) {
         pendingTab = tab
@@ -821,14 +819,15 @@ struct UniversalSearchView: View {
                     } else {
                         NavigationLink {
                             if let destination = hit.destination {
-                                destination
+                                destination.onAppear(perform: saveRecentSearch)
                             } else {
                                 ContentUnavailableView.search(text: trimmedQuery)
+                                    .onAppear(perform: saveRecentSearch)
                             }
                         } label: {
                             navigationResultLabel(hit)
                         }
-                        .simultaneousGesture(TapGesture().onEnded(saveRecentSearch))
+                        .accessibilityIdentifier("universalSearch.setting.\(hit.id)")
                     }
                 }
             }

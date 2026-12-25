@@ -5,6 +5,33 @@ import XCTest
 /// this is the only coverage that would catch the order being swapped back.
 final class MainTabOrderUITests: XCTestCase {
     @MainActor
+    private func universalSearchTab(in app: XCUIApplication) -> XCUIElement {
+        let searchTab = app.tabBars.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Search")
+        ).firstMatch
+        if searchTab.exists {
+            return searchTab
+        }
+        let identifiedTab = app.buttons["universalSearch.tab"]
+        if identifiedTab.exists {
+            return identifiedTab
+        }
+        return app.buttons["Search"]
+    }
+
+    @MainActor
+    private func dismissUniversalSearch(in app: XCUIApplication) {
+        let closeButton = app.buttons["Close"]
+        if closeButton.waitForExistence(timeout: 2) {
+            closeButton.tap()
+            return
+        }
+        let doneButton = app.buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "Search close control not found")
+        doneButton.tap()
+    }
+
+    @MainActor
     func testBudgetTabPrecedesAccountsTab() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData"]
@@ -26,7 +53,7 @@ final class MainTabOrderUITests: XCTestCase {
         app.launch()
 
         let moreTab = app.tabBars.buttons["More"]
-        let searchTab = app.buttons["universalSearch.tab"]
+        let searchTab = universalSearchTab(in: app)
         XCTAssertTrue(moreTab.waitForExistence(timeout: 10), "More tab not found")
         XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search tab not found")
         XCTAssertGreaterThan(searchTab.frame.minX, moreTab.frame.minX)
@@ -46,9 +73,7 @@ final class MainTabOrderUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(results.waitForExistence(timeout: 5), "Universal Search did not open")
 
-        let doneButton = app.navigationBars["Universal Search"].buttons["Done"]
-        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "Search Done button not found")
-        doneButton.tap()
+        dismissUniversalSearch(in: app)
         XCTAssertTrue(app.buttons["Connection & Data"].waitForExistence(timeout: 5))
     }
     @MainActor
@@ -69,7 +94,7 @@ final class MainTabOrderUITests: XCTestCase {
             "Scrolling Budget must not surface the universal search field"
         )
 
-        let searchTab = app.buttons["universalSearch.tab"]
+        let searchTab = universalSearchTab(in: app)
         XCTAssertTrue(searchTab.waitForExistence(timeout: 10))
         searchTab.tap()
         XCTAssertTrue(

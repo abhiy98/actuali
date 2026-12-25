@@ -193,7 +193,7 @@ struct BudgetView: View {
             .onAppear {
                 selectedMonth = budgetStore.lastViewedBudgetMonth ?? selectedMonth
             }
-            .onChange(of: universalSearchRouter.activeBudgetDisplayTarget) { _, target in
+            .onChange(of: universalSearchRouter.pendingBudgetDisplayTarget, initial: true) { _, target in
                 guard let target else { return }
                 switch target {
                 case .screen:
@@ -202,7 +202,7 @@ struct BudgetView: View {
                     budgetViewOptionsTargetID = id
                 }
                 editingBudgetViewOptions = true
-                universalSearchRouter.activeBudgetDisplayTarget = nil
+                universalSearchRouter.pendingBudgetDisplayTarget = nil
             }
             .onChange(of: budgetStore.currentBudgetId) { _, _ in
                 // The last file's note for the same month string isn't this
@@ -921,7 +921,7 @@ struct BudgetView: View {
                             }
                         }
                 )
-                .onChange(of: universalSearchRouter.activeBudgetTarget, initial: true) { _, target in
+                .onChange(of: universalSearchRouter.pendingBudgetTarget, initial: true) { _, target in
                     guard let target else { return }
                     navigateToSearchTarget(target, in: budget, using: proxy)
                 }
@@ -1328,14 +1328,14 @@ struct BudgetView: View {
                 expandGroupForSearch(Self.incomeGroupCollapseID)
                 scrollID = Self.categoryScrollID(id)
             } else {
-                universalSearchRouter.activeBudgetTarget = nil
+                universalSearchRouter.pendingBudgetTarget = nil
                 return
             }
 
         case .group(let id):
             searchRevealedCategoryID = nil
             guard let group = budgetStore.categoryGroups.first(where: { $0.id == id }) else {
-                universalSearchRouter.activeBudgetTarget = nil
+                universalSearchRouter.pendingBudgetTarget = nil
                 return
             }
             if group.isIncome {
@@ -1354,7 +1354,7 @@ struct BudgetView: View {
             withAnimation {
                 proxy.scrollTo(scrollID, anchor: .center)
             }
-            universalSearchRouter.activeBudgetTarget = nil
+            universalSearchRouter.pendingBudgetTarget = nil
         }
     }
 
