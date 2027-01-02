@@ -1442,13 +1442,13 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    /// Categories the Budget list should show. With the hide toggle on, only
-    /// exactly-zero available drops out: overspent (negative) categories stay
-    /// visible so problems that need fixing are never masked.
+    /// Categories the Budget list should show. With the hide toggle on,
+    /// fully spent categories drop out; unassigned and overspent categories
+    /// stay visible.
     func visibleCategoryBudgets(_ categories: [CategoryBudget], includeSpent: Bool = false) -> [CategoryBudget] {
         let visible = categories.filter { !$0.isEffectivelyHidden }
         let filtered = hideZeroBudgetCategories && !includeSpent
-            ? visible.filter { $0.available != 0 }
+            ? visible.filter { $0.progressState() != .spent }
             : visible
         return showHiddenCategories
             ? filtered + categories.filter(\.isEffectivelyHidden)
