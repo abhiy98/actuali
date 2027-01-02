@@ -29,12 +29,12 @@ struct BudgetStoreHideSpentCategoriesTests {
 
     private var visibilityCases: [(budgeted: Int, spent: Int, available: Int, carryover: Int)] {
         [
-            (budgeted: 10_000, spent: -10_000, available: 0, carryover: 0), // Fully spent.
+            (budgeted: 10000, spent: -10000, available: 0, carryover: 0), // Fully spent.
             (budgeted: 0, spent: 0, available: 0, carryover: 0), // Unassigned.
-            (budgeted: 10_000, spent: 0, available: 0, carryover: -10_000), // No current spending.
-            (budgeted: 10_000, spent: -5_000, available: 5_000, carryover: 0), // Still has money.
-            (budgeted: 10_000, spent: -12_000, available: -2_000, carryover: 0), // Overspent.
-            (budgeted: 10_000, spent: 0, available: 10_000, carryover: 0), // Funded, not spent.
+            (budgeted: 10000, spent: 0, available: 0, carryover: -10000), // No current spending.
+            (budgeted: 10000, spent: -5000, available: 5000, carryover: 0), // Still has money.
+            (budgeted: 10000, spent: -12000, available: -2000, carryover: 0), // Overspent.
+            (budgeted: 10000, spent: 0, available: 10000, carryover: 0), // Funded, not spent.
         ]
     }
 
@@ -64,6 +64,24 @@ struct BudgetStoreHideSpentCategoriesTests {
         let visible = store.visibleCategoryBudgets(makeCategories(visibilityCases))
 
         #expect(visible.map(\.categoryId) == ["cat1", "cat2", "cat3", "cat4", "cat5"])
+    }
+
+    @Test func hideSpentUsesDisplayedPrecisionWhenDecimalsAreHidden() {
+        let store = BudgetStore.previewInstance()
+        store.hideZeroBudgetCategories = true
+        store.hideDecimalPlaces = false
+        defer {
+            UserDefaults.standard.removeObject(forKey: "hideZeroBudgetCategories")
+            UserDefaults.standard.removeObject(forKey: "hideDecimalPlaces")
+        }
+        let categories = makeCategories([
+            (budgeted: 10000, spent: -9970, available: 30, carryover: 0),
+        ])
+
+        #expect(store.visibleCategoryBudgets(categories).map(\.categoryId) == ["cat0"])
+
+        store.hideDecimalPlaces = true
+        #expect(store.visibleCategoryBudgets(categories).isEmpty)
     }
 
     @Test func showsAllCategoriesWhenDisabled() {
@@ -109,8 +127,8 @@ struct BudgetStoreHideSpentCategoriesTests {
             UserDefaults.standard.removeObject(forKey: "showHiddenCategories")
         }
         var categories = makeCategories([
-            (budgeted: 10_000, spent: -10_000, available: 0, carryover: 0),
-            (budgeted: 10_000, spent: -10_000, available: 0, carryover: 0),
+            (budgeted: 10000, spent: -10000, available: 0, carryover: 0),
+            (budgeted: 10000, spent: -10000, available: 0, carryover: 0),
         ])
         categories[1].hidden = true
 

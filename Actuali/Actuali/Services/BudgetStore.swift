@@ -1448,7 +1448,7 @@ final class BudgetStore: ObservableObject {
     func visibleCategoryBudgets(_ categories: [CategoryBudget], includeSpent: Bool = false) -> [CategoryBudget] {
         let visible = categories.filter { !$0.isEffectivelyHidden }
         let filtered = hideZeroBudgetCategories && !includeSpent
-            ? visible.filter { $0.progressState() != .spent }
+            ? visible.filter { $0.progressState(hidingDecimalPlaces: hideDecimalPlaces) != .spent }
             : visible
         return showHiddenCategories
             ? filtered + categories.filter(\.isEffectivelyHidden)
