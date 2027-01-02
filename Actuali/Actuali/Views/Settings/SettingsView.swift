@@ -41,7 +41,6 @@ struct SettingsView: View {
             SettingsItem(title: String(localized: "AI Assistant"), systemImage: "sparkles", destination: { AnyView(AIAssistantSettingsView()) }),
             SettingsItem(title: String(localized: "Display"), systemImage: "iphone", destination: { AnyView(DisplaySettingsView()) }),
             SettingsItem(title: String(localized: "Notifications"), systemImage: "bell", destination: { AnyView(NotificationsSettingsView()) }),
-            SettingsItem(title: String(localized: "Privacy"), systemImage: "hand.raised", destination: { AnyView(PrivacySettingsView()) }),
             SettingsItem(title: String(localized: "Transactions & Automation"), systemImage: "arrow.left.arrow.right", destination: { AnyView(TransactionAutomationSettingsView()) }),
         ].sorted { Self.titlePrecedes($0.title, $1.title) }
     }

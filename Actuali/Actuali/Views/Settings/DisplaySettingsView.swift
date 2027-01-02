@@ -152,6 +152,17 @@ struct DisplaySettingsView: View {
             } footer: {
                 Text("Start Page takes effect the next time the app opens.")
             }
+
+            Section {
+                Toggle(String(localized: "Hide Balances"), isOn: $budgetStore.hideBalances)
+                    .accessibilityIdentifier("displaySettings.hideBalances")
+                Toggle(String(localized: "Shake to Toggle Balances"), isOn: $budgetStore.shakeToHideBalances)
+                    .accessibilityIdentifier("displaySettings.shakeToToggleBalances")
+            } header: {
+                Text(String(localized: "Privacy"))
+            } footer: {
+                Text(String(localized: "Hide Balances masks amounts across the app while leaving amount entry and reconciliation visible. Shake to Toggle lets you quickly mask or unmask amounts by shaking your phone."))
+            }
         }
         .readableWidth()
         .navigationTitle("Display")

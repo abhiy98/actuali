@@ -20,20 +20,24 @@ final class SettingsNavigationUITests: XCTestCase {
                 "Shortcut Transaction Confirmation should be available in Notifications"
             )
         case "Display":
-            content = app.buttons.matching(
-                NSPredicate(format: "label BEGINSWITH 'Currency'")
-            ).firstMatch
+            // Use the moved setting as the representative control: the Currency
+            // picker is exposed with different accessibility types across iOS.
+            let shakeToggle = app.switches["displaySettings.shakeToToggleBalances"]
+            content = shakeToggle
             XCTAssertTrue(
                 app.switches["displaySettings.hideDecimalPlaces"].waitForExistence(timeout: 5),
                 "Hide Decimal Places should live under Display → Amount Formatting"
             )
-        case "Privacy":
-            content = app.switches["Hide Balances"]
-            // Wait for the screen first, or the absence check can pass early.
-            XCTAssertTrue(content.waitForExistence(timeout: 5))
-            XCTAssertFalse(
-                app.switches["Hide Decimal Places"].exists,
-                "Hide Decimal Places should no longer appear in Privacy"
+            let hideBalances = app.switches["displaySettings.hideBalances"]
+            scrollUntilHittable(hideBalances, in: app, maxSwipes: 8)
+            XCTAssertTrue(
+                hideBalances.isHittable,
+                "Hide Balances should be reachable in the final Privacy section of Display"
+            )
+            scrollUntilHittable(shakeToggle, in: app, maxSwipes: 8)
+            XCTAssertTrue(
+                shakeToggle.isHittable,
+                "Shake to Toggle Balances should be reachable alongside Hide Balances"
             )
         case "Scheduled Transactions":
             // The demo budget ships Rent and Netflix schedules. Assert on the
@@ -254,7 +258,6 @@ final class SettingsNavigationUITests: XCTestCase {
             "Transactions & Automation",
             "Display",
             "Notifications",
-            "Privacy",
             "Scheduled Transactions",
             "Rules",
             "Bank Sync",

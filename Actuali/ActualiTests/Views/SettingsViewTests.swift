@@ -5,7 +5,7 @@ import Testing
 struct SettingsViewTests {
     @Test @MainActor func sectionsAreSortedAndRulesAreConditional() {
         #expect(SettingsView.preferencesItems.map(\.title) == [
-            "AI Assistant", "Display", "Notifications", "Privacy", "Transactions & Automation",
+            "AI Assistant", "Display", "Notifications", "Transactions & Automation",
         ])
         #expect(SettingsView.manageItems(budgetId: nil).map(\.title) == [
             "Bank Sync", "Bills & Calendar", "History", "Scheduled Transactions", "Tags",
