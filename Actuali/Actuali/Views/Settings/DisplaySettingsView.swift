@@ -67,6 +67,7 @@ struct DisplaySettingsView: View {
                         Text("\(option.symbol) \(option.code)").tag(option.code)
                     }
                 }
+                .accessibilityIdentifier("displaySettings.currency")
 
                 Picker("Number Formatting", selection: numberFormatSelection) {
                     ForEach(ActualNumberFormat.allCases) { format in

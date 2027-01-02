@@ -20,8 +20,13 @@ final class SettingsNavigationUITests: XCTestCase {
                 "Shortcut Transaction Confirmation should be available in Notifications"
             )
         case "Display":
-            // Use the moved setting as the representative control: the Currency
-            // picker is exposed with different accessibility types across iOS.
+            // Query the picker by identifier because SwiftUI exposes it with
+            // different accessibility element types across iOS.
+            let currencyPicker = app.descendants(matching: .any)["displaySettings.currency"]
+            XCTAssertTrue(
+                currencyPicker.waitForExistence(timeout: 5),
+                "Currency picker should appear under Display → Amount Formatting"
+            )
             let shakeToggle = app.switches["displaySettings.shakeToToggleBalances"]
             content = shakeToggle
             XCTAssertTrue(
